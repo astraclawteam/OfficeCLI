@@ -750,6 +750,8 @@ public partial class ExcelHandler
             throw new ArgumentException("Cannot copy an entire sheet with --from. Use add --type sheet instead.");
 
         var elementRef = segments[1];
+        if (Regex.IsMatch(elementRef, @"^[A-Za-z]+[1-9]\d*(?::[A-Za-z]+[1-9]\d*)?$"))
+            return CopyCellRange(sourcePath, targetParentPath);
         var sheetData = GetSheet(worksheet).GetFirstChild<SheetData>()
             ?? throw new ArgumentException("Sheet has no data");
 

@@ -38,7 +38,8 @@ public partial class ExcelHandler
 
             foreach (var (name, part) in GetWorksheets())
             {
-                var sheetNode = new DocumentNode { Path = $"/{name}", Type = "sheet", Preview = name };
+                var sheetNode = Get($"/{name}", 0);
+                sheetNode.Preview = name;
                 var sheetData = GetSheet(part).GetFirstChild<SheetData>();
                 // R6-5: dedupe by RowIndex so a pivot placed on its own source
                 // sheet doesn't double-count row children.
@@ -309,6 +310,7 @@ public partial class ExcelHandler
             if (autoFilter?.Reference?.Value != null)
             {
                 sheetNode.Format["autoFilter"] = autoFilter.Reference.Value;
+                PopulateAutoFilterCriteria(autoFilter, sheetNode);
             }
 
             // Sheet-state (hidden / very hidden) readback — lives on the

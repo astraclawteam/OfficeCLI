@@ -59,7 +59,7 @@ public static class FormulaRefShifter
         // shaped like `LOG10` / `ATAN2` (col-letters + row-digits) are not
         // misread as cell refs. Cell refs are never followed by '('.
         @"(?![\w(])",
-        RegexOptions.Compiled);
+        RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>
     /// Rewrite cell references in a formula by remapping their row numbers
@@ -293,9 +293,13 @@ public static class FormulaRefShifter
             DeltaShiftRefsInChunk(chunk, currentSheet, modifiedSheet, deltaCol, deltaRow));
     }
 
+    /// <summary>Translate all relative A1 references for a cell paste, including qualified sheets.</summary>
+    public static string TranslateForPaste(string formula, int deltaCol, int deltaRow)
+        => WalkFormulaTokens(formula, chunk => DeltaShiftRefsInChunk(chunk, "", "", deltaCol, deltaRow, true));
+
     private static string DeltaShiftRefsInChunk(
         string chunk, string currentSheet, string modifiedSheet,
-        int deltaCol, int deltaRow)
+        int deltaCol, int deltaRow, bool allSheets = false)
     {
         return CellRefPattern.Replace(chunk, m =>
         {
@@ -305,7 +309,7 @@ public static class FormulaRefShifter
                 : (sheetGroup.StartsWith('\'') && sheetGroup.EndsWith('\'')
                     ? sheetGroup[1..^1].Replace("''", "'")
                     : sheetGroup);
-            if (!targetSheet.Equals(modifiedSheet, StringComparison.OrdinalIgnoreCase))
+            if (!allSheets && !targetSheet.Equals(modifiedSheet, StringComparison.OrdinalIgnoreCase))
                 return m.Value;
 
             string c1 = m.Groups["c1"].Value;
@@ -334,7 +338,7 @@ public static class FormulaRefShifter
         if (abs || delta == 0) return colPart;
         int idx = ColumnLettersToIndex(colPart);
         int newIdx = idx + delta;
-        if (newIdx < 1) return null;
+        if (newIdx < 1 || newIdx > 16384) return null;
         return IndexToColumnLetters(newIdx);
     }
 
@@ -344,7 +348,7 @@ public static class FormulaRefShifter
         if (abs || delta == 0) return rowPart;
         int num = int.Parse(rowPart);
         int newNum = num + delta;
-        if (newNum < 1) return null;
+        if (newNum < 1 || newNum > 1048576) return null;
         return newNum.ToString();
     }
 

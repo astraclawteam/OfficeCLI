@@ -630,7 +630,7 @@ internal static class RawXmlHelper
         // Spreadsheet-only: a ref/sqref shifted past row 1048576 / column XFD is
         // schema-legal but makes Excel refuse the workbook (0x800A03EC).
         errors.AddRange(DetectOutOfGridSheetRefs(clone));
-        var validator = new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Microsoft365);
+        var validator = new OpenXmlValidator(DocumentFormat.OpenXml.FileFormatVersions.Microsoft365) { MaxNumberOfErrors = 0 };
         // BUG-R6-08: documents containing w:numPicBullet can trip an NRE
         // inside SDK validation when one of its child accessors hits a
         // null. Materialise per-error with try/catch so a single problem
