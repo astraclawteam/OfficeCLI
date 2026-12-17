@@ -13,10 +13,10 @@ If `officecli` is not installed:
 
 ```bash
 # macOS / Linux
-curl -fsSL https://d.officecli.ai/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/install.sh | bash
 
 # Windows (PowerShell)
-irm https://d.officecli.ai/install.ps1 | iex
+irm https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/install.ps1 | iex
 ```
 
 Verify with `officecli --version`. If still not found after install, open a new terminal.
@@ -156,7 +156,7 @@ Live HTML preview that auto-refreshes on every file change. Browsers can click /
 ```bash
 officecli watch <file> [--port N]      # Start preview server (default port 26315)
 officecli unwatch <file>               # Stop
-officecli goto <file> <path>           # Scroll watching browser(s) to element (docx: p / table / tr / tc)
+officecli watch goto <file> <path>        # Scroll watching browser(s) to element (docx: p / table / tr / tc)
 ```
 
 Open the printed `http://localhost:N` URL. Click to select; shift/cmd/ctrl+click to multi-select; drag from empty space to box-select. PPT/Word use blue outline; Excel uses native-style green selection (double-click cell to edit inline; drag a chart to reposition).
@@ -185,12 +185,12 @@ for p in $PATHS; do officecli set deck.pptx "$p" --prop fill=FF0000; done
 
 ### Marks — edit proposals waiting for review
 
-Use `mark` when changes need human review BEFORE they hit the file. Marks live in the watch process only; a separate `set` pipeline applies accepted ones. For one-shot changes use `set` directly; for permanent file annotations use `add --type comment` (Word native).
+Use `watch mark` when changes need human review BEFORE they hit the file. Marks live in the watch process only; a separate `set` pipeline applies accepted ones. For one-shot changes use `set` directly; for permanent file annotations use `add --type comment` (Word native).
 
 ```bash
-officecli mark <file> <path> [--prop find=... color=... note=... tofix=... regex=true] [--json]
-officecli unmark <file> [--path <p> | --all] [--json]
-officecli get-marks <file> [--json]
+officecli watch mark <file> <path> [--prop find=... color=... note=... tofix=... regex=true] [--json]
+officecli watch unmark <file> [--path <p> | --all] [--json]
+officecli watch marks <file> [--json]
 ```
 
 Props: `find` (literal or regex when `regex=true`; raw form `find='r"[abc]"'`), `color` (hex / `rgb(...)` / 22 named whitelist), `note`, `tofix` (drives apply pipeline). **Path** must be `data-path` format from watch HTML — see subskills for full pipeline.
@@ -398,6 +398,7 @@ officecli add-part <file> <parent>                   # create new document part 
 |------|-------------|
 | `word` | Reports, letters, memos, proposals, generic documents |
 | `academic-paper` | Journal / conference / thesis: APA / Chicago / IEEE / MLA citations, equations, SEQ + PAGEREF cross-refs, multi-column journal layout, bibliography. NOT for business reports or letters (route those to `word`) |
+| `word-form` | Fillable `.docx` forms with Content Controls (SDT), FormField checkboxes, MERGEFIELD mail-merge, or document protection. NOT for plain reports or letters |
 
 ### PowerPoint (.pptx)
 
@@ -425,5 +426,6 @@ Example: a fundraising deck task → `officecli load_skill pitch-deck` → use t
 - Paths are **1-based** (XPath convention): `'/body/p[3]'` = third paragraph
 - `--index` is **0-based** (array convention): `--index 0` = first position
 - **Excel exception**: for `add --type row` and `add --type col`, `--index N` is **1-based** (matches OOXML RowIndex / column letter index). `--index 5` inserts at row 5 / column 5.
-- After modifications, verify with `validate` and/or `view issues`
+- After modifications, verify with `validate` and/or `view issues`; flush resident edits with `save` (or `close`) before external tools read the file
+- **Structured diagrams, components & fidelity evidence (Fork extensions)**: `diagram`, `diagram-refresh`, `smartart` (`inspect` / `update`), `chart-spec` (`list` / `apply` / `read`), `component` (`list` / `describe` / `read`), `compose`, `brand-extract`, `fidelity-snapshot`, `fidelity-diff` — run `officecli <cmd> --help` for flags
 - **When unsure**, run `officecli help <format> <element>` instead of guessing

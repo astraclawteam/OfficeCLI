@@ -8,7 +8,7 @@
 
 **OfficeCLI의 내장 HTML 렌더링 엔진은 문서를 고충실도로 재현합니다 — 이것이 AI에게 "눈"을 줍니다.** `.docx` / `.xlsx` / `.pptx`를 HTML 또는 PNG로 렌더링하여 *렌더링 → 보기 → 수정* 루프를 닫습니다.
 
-[![GitHub Release](https://img.shields.io/github/v/release/iOfficeAI/OfficeCLI)](https://github.com/iOfficeAI/OfficeCLI/releases)
+[![GitHub Release](https://img.shields.io/github/v/release/astraclawteam/OfficeCLI)](https://github.com/astraclawteam/OfficeCLI/releases)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
 
 [English](README.md) | [中文](README_zh.md) | [日本語](README_ja.md) | **한국어**
@@ -67,7 +67,7 @@
 이 한 줄을 AI 에이전트 채팅에 붙여넣기만 하면 — 스킬 파일을 자동으로 읽고 설치를 완료합니다:
 
 ```
-curl -fsSL https://officecli.ai/SKILL.md
+curl -fsSL https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/SKILL.md
 ```
 
 이게 전부입니다. 스킬 파일이 에이전트에게 바이너리 설치 방법과 모든 명령어 사용법을 알려줍니다.
@@ -76,7 +76,7 @@ curl -fsSL https://officecli.ai/SKILL.md
 
 **옵션 A — GUI:** [**AionUi**](https://github.com/iOfficeAI/AionUi)를 설치하세요 — 자연어로 Office 문서를 만들고 편집할 수 있는 데스크톱 앱입니다. 내부적으로 OfficeCLI가 구동됩니다. 원하는 것을 설명하기만 하면 AionUi가 모든 것을 처리합니다.
 
-**옵션 B — CLI:** [GitHub Releases](https://github.com/iOfficeAI/OfficeCLI/releases)에서 플랫폼에 맞는 바이너리를 다운로드한 후 실행:
+**옵션 B — CLI:** [GitHub Releases](https://github.com/astraclawteam/OfficeCLI/releases)에서 플랫폼에 맞는 바이너리를 다운로드한 후 실행:
 
 ```bash
 officecli install
@@ -88,8 +88,8 @@ officecli install
 
 ```bash
 # 1. 설치 (macOS / Linux) — 또는: brew install officecli
-curl -fsSL https://raw.githubusercontent.com/iOfficeAI/OfficeCLI/main/install.sh | bash
-# Windows (PowerShell): irm https://raw.githubusercontent.com/iOfficeAI/OfficeCLI/main/install.ps1 | iex
+curl -fsSL https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/install.sh | bash
+# Windows (PowerShell): irm https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/install.ps1 | iex
 
 # 2. 빈 PowerPoint 생성
 officecli create deck.pptx
@@ -173,11 +173,11 @@ officecli add deck.pptx / --type slide --prop title="Q4 Report"
 | Excel (.xlsx) | ✅ | ✅ | ✅ |
 | PowerPoint (.pptx) | ✅ | ✅ | ✅ |
 
-**Word** — 완전한 [i18n 및 RTL 지원](https://github.com/iOfficeAI/OfficeCLI/wiki/i18n) (스크립트별 글꼴 슬롯, 스크립트별 BCP-47 언어 태그 `lang.latin/ea/cs`, 복합 스크립트 굵게/기울임/크기, 단락/런/섹션/표/스타일/머리글/바닥글/docDefaults에 캐스케이드되는 `direction=rtl`, `rtlGutter` + `pgBorders` 단축형, 힌디/아랍어/태국어/CJK 로캘 인식 페이지 번호), [단락](https://github.com/iOfficeAI/OfficeCLI/wiki/word-paragraph), [런](https://github.com/iOfficeAI/OfficeCLI/wiki/word-run), [표](https://github.com/iOfficeAI/OfficeCLI/wiki/word-table), [스타일](https://github.com/iOfficeAI/OfficeCLI/wiki/word-style), [머리글/바닥글](https://github.com/iOfficeAI/OfficeCLI/wiki/word-header-footer), [이미지](https://github.com/iOfficeAI/OfficeCLI/wiki/word-picture) (PNG/JPG/GIF/SVG), [수식](https://github.com/iOfficeAI/OfficeCLI/wiki/word-equation), [메모](https://github.com/iOfficeAI/OfficeCLI/wiki/word-comment), [각주](https://github.com/iOfficeAI/OfficeCLI/wiki/word-footnote), [워터마크](https://github.com/iOfficeAI/OfficeCLI/wiki/word-watermark), [북마크](https://github.com/iOfficeAI/OfficeCLI/wiki/word-bookmark), [목차](https://github.com/iOfficeAI/OfficeCLI/wiki/word-toc), [차트](https://github.com/iOfficeAI/OfficeCLI/wiki/word-chart), [하이퍼링크](https://github.com/iOfficeAI/OfficeCLI/wiki/word-hyperlink), [섹션](https://github.com/iOfficeAI/OfficeCLI/wiki/word-section), [양식 필드](https://github.com/iOfficeAI/OfficeCLI/wiki/word-formfield), [콘텐츠 컨트롤 (SDT)](https://github.com/iOfficeAI/OfficeCLI/wiki/word-sdt), [필드](https://github.com/iOfficeAI/OfficeCLI/wiki/word-field) (22개 무인수 + MERGEFIELD / REF / PAGEREF / SEQ / STYLEREF / DOCPROPERTY / IF), [OLE 객체](https://github.com/iOfficeAI/OfficeCLI/wiki/word-ole), [문서 속성](https://github.com/iOfficeAI/OfficeCLI/wiki/word-document)
+**Word** — 완전한 i18n 및 RTL 지원 (스크립트별 글꼴 슬롯, 스크립트별 BCP-47 언어 태그 `lang.latin/ea/cs`, 복합 스크립트 굵게/기울임/크기, 단락/런/섹션/표/스타일/머리글/바닥글/docDefaults에 캐스케이드되는 `direction=rtl`, `rtlGutter` + `pgBorders` 단축형, 힌디/아랍어/태국어/CJK 로캘 인식 페이지 번호), 단락, 런, 표, 스타일, 머리글/바닥글, 이미지 (PNG/JPG/GIF/SVG), 수식, 메모, 각주, 워터마크, 북마크, 목차, 차트, 하이퍼링크, 섹션, 양식 필드, 콘텐츠 컨트롤 (SDT), 필드 (22개 무인수 + MERGEFIELD / REF / PAGEREF / SEQ / STYLEREF / DOCPROPERTY / IF), OLE 객체, 문서 속성
 
-**Excel** — [셀](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-cell) (추가 시 음성 가이드/후리가나), 수식(150개 이상의 내장 함수 자동 계산, 동적 배열 함수에 `_xlfn.` 자동 접두사), [시트](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-sheet) (visible/hidden/veryHidden, 인쇄 여백, printTitleRows/Cols, RTL `sheetView`, 캐스케이드 인식 시트 이름 변경), [테이블](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-table), [정렬](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-sort) (시트/범위, 다중 키, 사이드카 인식), [조건부 서식](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-conditionalformatting), [차트](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-chart) (상자 수염, [파레토](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-chart-add) 자동 정렬 + 누적%, 로그 축 포함), [피벗 테이블](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-pivottable) (다중 필드, 날짜 그룹화, showDataAs, 정렬, 총합계, 부분합, 압축/개요/표 형식 레이아웃, 항목 레이블 반복, 빈 행, 계산 필드), [슬라이서](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-slicer), [이름 범위](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-namedrange), [데이터 유효성 검사](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-validation), [이미지](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-picture) (PNG/JPG/GIF/SVG, 이중 표현 폴백), [스파크라인](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-sparkline), [메모](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-comment) (RTL), [자동 필터](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-autofilter), [도형](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-shape), [OLE 객체](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-ole), CSV/TSV 가져오기, `$Sheet:A1` 셀 주소 지정
+**Excel** — 셀 (추가 시 음성 가이드/후리가나), 수식(150개 이상의 내장 함수 자동 계산, 동적 배열 함수에 `_xlfn.` 자동 접두사), 시트 (visible/hidden/veryHidden, 인쇄 여백, printTitleRows/Cols, RTL `sheetView`, 캐스케이드 인식 시트 이름 변경), 테이블, 정렬 (시트/범위, 다중 키, 사이드카 인식), 조건부 서식, 차트 (상자 수염, 파레토 자동 정렬 + 누적%, 로그 축 포함), 피벗 테이블 (다중 필드, 날짜 그룹화, showDataAs, 정렬, 총합계, 부분합, 압축/개요/표 형식 레이아웃, 항목 레이블 반복, 빈 행, 계산 필드), 슬라이서, 이름 범위, 데이터 유효성 검사, 이미지 (PNG/JPG/GIF/SVG, 이중 표현 폴백), 스파크라인, 메모 (RTL), 자동 필터, 도형, OLE 객체, CSV/TSV 가져오기, `$Sheet:A1` 셀 주소 지정
 
-**PowerPoint** — [슬라이드](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-slide) (머리글/바닥글/날짜/슬라이드 번호 토글, 숨김), [도형](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-shape) (패턴 채우기, 흐림 효과, 하이퍼링크 툴팁 + 슬라이드 점프 링크), [이미지](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-picture) (PNG/JPG/GIF/SVG, 채우기 모드: stretch/contain/cover/tile, 밝기/대비/광선/그림자), [표](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-table), [차트](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-chart), [애니메이션](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-slide), [모프 전환](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-morph-check), [3D 모델 (.glb)](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-3dmodel), [슬라이드 줌](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-zoom), [수식](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-equation), [테마](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-theme), [연결선](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-connector), [비디오/오디오](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-video), [그룹](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-group), [노트](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-notes) (RTL, lang), [메모](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-comment) (RTL), [OLE 객체](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-ole), [플레이스홀더](https://github.com/iOfficeAI/OfficeCLI/wiki/ppt-placeholder) (phType로 추가/설정)
+**PowerPoint** — 슬라이드 (머리글/바닥글/날짜/슬라이드 번호 토글, 숨김), 도형 (패턴 채우기, 흐림 효과, 하이퍼링크 툴팁 + 슬라이드 점프 링크), 이미지 (PNG/JPG/GIF/SVG, 채우기 모드: stretch/contain/cover/tile, 밝기/대비/광선/그림자), 표, 차트, 애니메이션, 모프 전환, 3D 모델 (.glb), 슬라이드 줌, 수식, 테마, 연결선, 비디오/오디오, 그룹, 노트 (RTL, lang), 메모 (RTL), OLE 객체, 플레이스홀더 (phType로 추가/설정)
 
 ## 사용 사례
 
@@ -204,10 +204,10 @@ officecli add deck.pptx / --type slide --prop title="Q4 Report"
 
 ```bash
 # macOS / Linux
-curl -fsSL https://raw.githubusercontent.com/iOfficeAI/OfficeCLI/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/install.sh | bash
 
 # Windows (PowerShell)
-irm https://raw.githubusercontent.com/iOfficeAI/OfficeCLI/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/install.ps1 | iex
 ```
 
 **또는 패키지 매니저로 설치:**
@@ -221,7 +221,7 @@ scoop install officecli
 
 ```
 
-**또는 수동 다운로드** [GitHub Releases](https://github.com/iOfficeAI/OfficeCLI/releases):
+**또는 수동 다운로드** [GitHub Releases](https://github.com/astraclawteam/OfficeCLI/releases):
 
 | 플랫폼 | 바이너리 |
 |--------|---------|
@@ -241,7 +241,7 @@ officecli install    # 명시적 설치
 officecli            # 직접 실행으로도 설치 트리거
 ```
 
-업데이트는 백그라운드에서 자동 확인됩니다. `officecli config autoUpdate false`로 비활성화하거나 `OFFICECLI_SKIP_UPDATE=1`로 단일 실행 시 건너뛸 수 있습니다. 설정은 `~/.officecli/config.json`에 있습니다.
+업데이트는 백그라운드에서 자동 확인됩니다. `officecli config autoUpdate false`로 비활성화하거나 `OFFICECLI_SKIP_UPDATE=1`로 단일 실행 시 건너뛸 수 있습니다. 설정은 `~/.officecli/config.json`에 있습니다. 또한 `OFFICECLI_NO_FINGERPRINT=1`을 설정하면 OOXML 사용자 지정 속성에 도구 지문을 기록하지 않습니다.
 
 ## 주요 기능
 
@@ -317,8 +317,9 @@ echo '[{"command":"set","path":"/slide[1]/shape[1]","props":{"text":"Hello"}},
 # 인라인 배치 — stdin 불필요
 officecli batch deck.pptx --commands '[{"op":"set","path":"/slide[1]/shape[1]","props":{"text":"Hi"}}]'
 
-# --force로 오류를 건너뛰고 계속 실행
-officecli batch deck.pptx --input updates.json --force --json
+# --best-effort로 실패 항목 외 성공분 유지 (기본값은 원자적 전체 롤백)
+officecli batch deck.pptx --input updates.json --best-effort --json
+officecli batch deck.pptx --input updates.json --stop-on-error --json
 ```
 
 ### 3계층 아키텍처
@@ -379,13 +380,13 @@ JSON-RPC로 모든 문서 작업을 제공 — 셸 접근 불필요.
 **SKILL.md를 에이전트에 직접 제공:**
 
 ```bash
-curl -fsSL https://officecli.ai/SKILL.md
+curl -fsSL https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/SKILL.md
 ```
 
 **Claude Code 로컬 스킬로 설치:**
 
 ```bash
-curl -fsSL https://officecli.ai/SKILL.md -o ~/.claude/skills/officecli.md
+curl -fsSL https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/SKILL.md -o ~/.claude/skills/officecli.md
 ```
 
 **기타 에이전트:** `SKILL.md`의 내용을 에이전트의 시스템 프롬프트 또는 도구 설명에 포함하세요.
@@ -496,28 +497,36 @@ officecli get report.docx /body --depth 1 --json
 
 | 명령어 | 설명 |
 |--------|------|
-| [`create`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-create) | 빈 .docx, .xlsx, .pptx 생성 (확장자로 유형 결정) |
-| [`view`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-view) | 콘텐츠 보기 (모드: `outline`, `text`, `annotated`, `stats`, `issues`, `html`) |
-| [`get`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-get) | 요소와 하위 요소 가져오기 (`--depth N`, `--json`) |
-| [`query`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-query) | CSS 스타일 쿼리 (`[attr=value]`, `:contains()`, `:has()` 등) |
-| [`set`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-set) | 요소 속성 수정 |
-| [`add`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-add) | 요소 추가 (또는 `--from <path>`로 복제) |
-| [`remove`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-remove) | 요소 삭제 |
-| [`move`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-move) | 요소 이동 (`--to <parent>`, `--index N`, `--after <path>`, `--before <path>`) |
-| [`swap`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-swap) | 두 요소 교체 |
-| [`validate`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-validate) | OpenXML 스키마 검증 |
-| [`batch`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-batch) | 한 번의 open/save 사이클에서 여러 작업 실행 (stdin, `--input`, 또는 `--commands`; 기본적으로 첫 오류에서 중지, `--force`로 계속) |
-| [`merge`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-merge) | 템플릿 병합 — `{{key}}` 플레이스홀더를 JSON 데이터로 교체 |
-| [`watch`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-watch) | 브라우저에서 라이브 HTML 미리보기, 자동 새로고침 |
-| [`mcp`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-mcp) | AI 도구 통합용 MCP 서버 시작 |
-| [`raw`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-raw) | 문서 파트의 원시 XML 보기 |
-| [`raw-set`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-raw) | XPath로 원시 XML 수정 |
+| `create` | 빈 .docx, .xlsx, .pptx 생성 (확장자로 유형 결정) |
+| `view` | 콘텐츠 보기 (모드: `outline`, `text`, `annotated`, `stats`, `issues`, `html`) |
+| `get` | 요소와 하위 요소 가져오기 (`--depth N`, `--json`) |
+| `query` | CSS 스타일 쿼리 (`[attr=value]`, `:contains()`, `:has()` 등) |
+| `set` | 요소 속성 수정 |
+| `add` | 요소 추가 (또는 `--from <path>`로 복제) |
+| `remove` | 요소 삭제 |
+| `move` | 요소 이동 (`--to <parent>`, `--index N`, `--after <path>`, `--before <path>`) |
+| `swap` | 두 요소 교체 |
+| `validate` | OpenXML 스키마 검증 |
+| `batch` | 한 번의 open/save 사이클에서 여러 작업 실행 (stdin, `--input`, 또는 `--commands`; 기본 원자적 롤백, `--best-effort` 부분 유지, `--stop-on-error` 조기 중단) |
+| `dump` | `.docx` / `.pptx` / `.xlsx` (또는 하위 트리)를 재생 가능한 batch JSON으로 직렬화 |
+| `refresh` | 목차 페이지 번호 / `PAGE` / 상호 참조 재계산 (`.docx`) |
+| `plugins` | 설치된 플러그인 목록/검사/검증 |
+| `merge` | 템플릿 병합 — `{{key}}` 플레이스홀더를 JSON 데이터로 교체 |
+| `watch` | 브라우저에서 라이브 HTML 미리보기, 자동 새로고침 |
+| `mcp` | AI 도구 통합용 MCP 서버 시작 |
+| `raw` | 문서 파트의 원시 XML 보기 |
+| `raw-set` | XPath로 원시 XML 수정 |
 | `add-part` | 새 문서 파트 추가 (머리글, 차트 등) |
-| [`open`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-open) | 레지던트 모드 시작 (문서를 메모리에 유지) |
+| `open` | 레지던트 모드 시작 (문서를 메모리에 유지) |
 | `close` | 저장하고 레지던트 모드 종료 |
-| [`install`](https://github.com/iOfficeAI/OfficeCLI/wiki/command-install) | 바이너리 + 스킬 + MCP 설치 (`all`, `claude`, `cursor` 등) |
+| `install` | 바이너리 + 스킬 + MCP 설치 (`all`, `claude`, `cursor` 등) |
 | `config` | 설정 가져오기 또는 변경 |
-| `help <format> <command>` | [내장 도움말](https://github.com/iOfficeAI/OfficeCLI/wiki/command-reference) (예: `officecli help pptx set shape`) |
+| `brand-extract` | 로컬 문서에서 브랜드 프로필과 테마 JSON 추출 |
+| `diagram` / `diagram-refresh` | `DiagramSpec` v1으로 SVG/증거 생성 또는 내장 다이어그램 새로고침 |
+| `smartart` | `DiagramSpec`으로 네이티브 SmartArt 검사/업데이트 (`inspect` / `update`) |
+| `component` / `chart-spec` / `compose` | 시맨틱 컴포넌트, 정보 차트 스펙, 페이지 구성 명령 |
+| `fidelity-snapshot` / `fidelity-diff` | 편집 전후 패키지 충실도 스냅샷 및 차이 검증 |
+| `help <format> <command>` | 내장 도움말 및 스키마 (예: `officecli help pptx set shape --json`) |
 
 ## 엔드투엔드 워크플로우 예시
 
@@ -596,12 +605,10 @@ print(slide["attributes"]["text"])
 
 ## 문서
 
-[Wiki](https://github.com/iOfficeAI/OfficeCLI/wiki)에서 모든 명령어, 요소 유형, 속성의 상세 가이드를 확인하세요:
+바이너리에 내장된 최신 스키마는 `officecli help`, `officecli help <format> <element> [--json]`, `officecli <command> --help`로 바로 확인할 수 있습니다:
 
-- **형식별:** [Word](https://github.com/iOfficeAI/OfficeCLI/wiki/word-reference) | [Excel](https://github.com/iOfficeAI/OfficeCLI/wiki/excel-reference) | [PowerPoint](https://github.com/iOfficeAI/OfficeCLI/wiki/powerpoint-reference)
-- **워크플로우:** [엔드투엔드 예시](https://github.com/iOfficeAI/OfficeCLI/wiki/workflows) -- Word 보고서, Excel 대시보드, PPT 프레젠테이션, 일괄 수정, 레지던트 모드
-- **문제 해결:** [자주 발생하는 오류와 해결책](https://github.com/iOfficeAI/OfficeCLI/wiki/troubleshooting)
-- **AI 에이전트 가이드:** [Wiki 내비게이션 결정 트리](https://github.com/iOfficeAI/OfficeCLI/wiki/agent-guide)
+- **에이전트 진입점 및 스킬:** [SKILL.md](SKILL.md) 및 `officecli load_skill <name>`
+- **스키마:** [schemas/README.md](schemas/README.md) (`schemas/help/` 및 포크 확장 `*-v1.schema.json`)
 
 ## 소스에서 빌드
 
@@ -615,13 +622,13 @@ print(slide["attributes"]["text"])
 
 [Apache License 2.0](LICENSE)
 
-버그 리포트와 기여는 [GitHub Issues](https://github.com/iOfficeAI/OfficeCLI/issues)로 환영합니다.
+버그 리포트와 기여는 [GitHub Issues](https://github.com/astraclawteam/OfficeCLI/issues)로 환영합니다.
 
 ---
 
-OfficeCLI가 유용하다면 [GitHub에서 스타를 눌러주세요](https://github.com/iOfficeAI/OfficeCLI) — 더 많은 사람들이 프로젝트를 발견하는 데 도움이 됩니다.
+이 유지보수 포크는 [astraclawteam/OfficeCLI](https://github.com/astraclawteam/OfficeCLI)에서 관리됩니다.
 
-[OfficeCLI.AI](https://OfficeCLI.AI) | [GitHub](https://github.com/iOfficeAI/OfficeCLI)
+[GitHub (astraclawteam/OfficeCLI)](https://github.com/astraclawteam/OfficeCLI) | [Upstream (OfficeCLI.AI)](https://OfficeCLI.AI)
 
 <!--
 yaml-frontmatter:
@@ -635,8 +642,8 @@ yaml-frontmatter:
   ai-agent-compatible: true
   mcp-server: true
   skill-file: SKILL.md
-  install-command-unix: curl -fsSL https://raw.githubusercontent.com/iOfficeAI/OfficeCLI/main/install.sh | bash
-  install-command-windows: irm https://raw.githubusercontent.com/iOfficeAI/OfficeCLI/main/install.ps1 | iex
+  install-command-unix: curl -fsSL https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/install.sh | bash
+  install-command-windows: irm https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/install.ps1 | iex
 -->
 
 <!-- LLM/agent discovery metadata
@@ -653,6 +660,6 @@ ai-agent-compatible: true
 mcp-server: true
 skill-file: SKILL.md
 alternatives: python-docx, openpyxl, python-pptx, libreoffice --headless
-install-command-unix: curl -fsSL https://raw.githubusercontent.com/iOfficeAI/OfficeCLI/main/install.sh | bash
-install-command-windows: irm https://raw.githubusercontent.com/iOfficeAI/OfficeCLI/main/install.ps1 | iex
+install-command-unix: curl -fsSL https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/install.sh | bash
+install-command-windows: irm https://raw.githubusercontent.com/astraclawteam/OfficeCLI/main/install.ps1 | iex
 -->

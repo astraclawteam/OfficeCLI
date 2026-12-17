@@ -10,6 +10,11 @@ Agent-facing capability schemas for officecli. Single source of truth for what t
 
 ```
 schemas/
+  agent-progress-event-v1.schema.json       ← Fork: NDJSON progress stream events
+  diagram-spec-v1.schema.json               ← Fork: declarative DiagramSpec (SVG / SmartArt)
+  information-chart-spec-v1.schema.json     ← Fork: information-density ChartSpec
+  professional-component-spec-v1.schema.json← Fork: semantic professional component spec
+  professional-page-spec-v1.schema.json     ← Fork: format-neutral page compose spec
   help/
     _schema.json                ← JSON Schema (draft 2020-12) describing the format below
     docx/<element>.json         ← Word per-element capability
