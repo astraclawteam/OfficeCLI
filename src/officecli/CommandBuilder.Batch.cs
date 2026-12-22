@@ -450,6 +450,7 @@ static partial class CommandBuilder
             // defers the flush to the next save/close/idle-autosave. A reader
             // that bypasses the resident must flush first (see command-open /
             // command-batch wiki "Persisting changes").
+#if !CLOUD_ONLY
             if (ResidentClient.TryConnect(file.FullName, out _))
             {
                 var req = new ResidentRequest
@@ -481,6 +482,7 @@ static partial class CommandBuilder
                     Console.Error.Write(response.Stderr);
                 return response.ExitCode;
             }
+#endif
 
             // Non-resident: open file once, execute all commands, save once.
             // Defer per-mutation Document.Save() so N commands serialize the

@@ -192,6 +192,7 @@ public class BatchItem
         "props", "selector", "text", "mode", "depth", "part", "xpath", "action", "xml", "dumpversion"
     };
 
+#if !CLOUD_ONLY
     public ResidentRequest ToResidentRequest()
     {
         var req = new ResidentRequest { Command = Command };
@@ -219,6 +220,7 @@ public class BatchItem
 
         return req;
     }
+#endif
 }
 
 [JsonConverter(typeof(BatchResultConverter))]

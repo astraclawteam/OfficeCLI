@@ -107,6 +107,10 @@ static partial class CommandBuilder
             // ExporterInvoker closes the resident itself when present.
             if (mode.ToLowerInvariant() is "pdf")
             {
+#if CLOUD_ONLY
+                throw new OfficeCli.Core.CliException("PDF exporter plugin is not available in cloud-only builds.")
+                { Code = "unsupported_type" };
+#else
                 var pdfPath = outArg ?? Path.ChangeExtension(file.FullName, "pdf");
                 var exp = OfficeCli.Core.Plugins.ExporterInvoker.Run(file.FullName, ".pdf", pdfPath);
                 if (json)
@@ -129,8 +133,10 @@ static partial class CommandBuilder
                     catch { /* silently ignore if no default PDF viewer */ }
                 }
                 return 0;
+#endif
             }
 
+#if !CLOUD_ONLY
             // Try resident first
             if (TryResident(file.FullName, req =>
             {
@@ -153,6 +159,7 @@ static partial class CommandBuilder
                 if (renderMode != "auto") req.Args["render"] = renderMode;
                 if (withPages) req.Args["page-count"] = "true";
             }, json) is {} rc) return rc;
+#endif
 
             var format = json ? OutputFormat.Json : OutputFormat.Text;
             var cols = colsStr != null ? new HashSet<string>(colsStr.Split(',').Select(c => c.Trim().ToUpperInvariant())) : null;
@@ -177,8 +184,10 @@ static partial class CommandBuilder
                 else if (handler is OfficeCli.Handlers.WordHandler)
                     html = RenderViaRegistry(handler, "docx",
                         new OfficeCli.Core.Rendering.RenderOptions { PageFilter = pageFilter });
+#if !CLOUD_ONLY
                 else if (handler is OfficeCli.Core.Plugins.FormatHandlerProxy proxy)
                     html = proxy.ViewAsHtml(int.TryParse(pageFilter, out var p) ? p : (int?)null);
+#endif
 
                 if (html != null)
                 {
@@ -575,6 +584,7 @@ static partial class CommandBuilder
                         Console.Write(svg);
                     }
                 }
+#if !CLOUD_ONLY
                 else if (handler is OfficeCli.Core.Plugins.FormatHandlerProxy svgProxy)
                 {
                     int? svgPage = null;
@@ -604,6 +614,7 @@ static partial class CommandBuilder
                         Console.Write(svg);
                     }
                 }
+#endif
                 else
                 {
                     throw new OfficeCli.Core.CliException("SVG preview is only supported for .pptx files.")
@@ -662,6 +673,7 @@ static partial class CommandBuilder
                 {
                     if (handler is OfficeCli.Handlers.WordHandler wordFormsHandler)
                         Console.WriteLine(OutputFormatter.WrapEnvelope(wordFormsHandler.ViewAsFormsJson().ToJsonString(OutputFormatter.PublicJsonOptions)));
+#if !CLOUD_ONLY
                     else if (handler is OfficeCli.Core.Plugins.FormatHandlerProxy formsProxy)
                     {
                         var formsJson = formsProxy.ViewAsFormsJson();
@@ -670,6 +682,7 @@ static partial class CommandBuilder
                             { Code = "unsupported_type" };
                         Console.WriteLine(OutputFormatter.WrapEnvelope(formsJson.ToJsonString(OutputFormatter.PublicJsonOptions)));
                     }
+#endif
                     else
                         throw new OfficeCli.Core.CliException("Forms view is only supported for .docx files.")
                         {
@@ -698,10 +711,12 @@ static partial class CommandBuilder
                     "forms" or "f" => handler switch
                     {
                         OfficeCli.Handlers.WordHandler wfh => wfh.ViewAsForms(),
+#if !CLOUD_ONLY
                         OfficeCli.Core.Plugins.FormatHandlerProxy fp
                             => fp.ViewAsFormsJson()?.ToJsonString(OutputFormatter.PublicJsonOptions)
                                ?? throw new OfficeCli.Core.CliException($"Forms view is not supported by the format-handler plugin for {file.Extension}.")
                                    { Code = "unsupported_type" },
+#endif
                         _ => throw new OfficeCli.Core.CliException("Forms view is only supported for .docx files.")
                         {
                             Code = "unsupported_type",

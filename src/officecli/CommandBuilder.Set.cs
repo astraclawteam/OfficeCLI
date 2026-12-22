@@ -103,6 +103,12 @@ static partial class CommandBuilder
             List<string>? extraSelectedPaths = null;
             if (string.Equals(path, "selected", StringComparison.Ordinal))
             {
+#if CLOUD_ONLY
+                var err = "watch selection is not available in cloud-only builds.";
+                if (json) Console.WriteLine(OutputFormatter.WrapEnvelopeError(err));
+                else Console.Error.WriteLine(err);
+                return 1;
+#else
                 var selection = WatchNotifier.QuerySelection(file.FullName);
                 if (selection == null)
                 {
@@ -124,6 +130,7 @@ static partial class CommandBuilder
                     extraSelectedPaths = new List<string>(selection.Length - 1);
                     for (int i = 1; i < selection.Length; i++) extraSelectedPaths.Add(selection[i]);
                 }
+#endif
             }
 
             // Check document protection for .docx files
@@ -202,12 +209,14 @@ static partial class CommandBuilder
             // so the resident-forward path is guarded too.
             OfficeCli.Core.MutationSelectorGuard.EnsureScoped(path, "set");
 
+#if !CLOUD_ONLY
             if (TryResident(file.FullName, req =>
             {
                 req.Command = "set";
                 req.Args["path"] = path;
                 req.Props = ParsePropsArray(props);
             }, json) is {} rc) return rc;
+#endif
 
             // CONSISTENCY(prop-key-case): --prop keys are case-insensitive
             // so "SRC=x" and "src=x" both resolve to the same handler key.

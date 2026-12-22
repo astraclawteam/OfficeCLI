@@ -139,8 +139,10 @@ static partial class CommandBuilder
             if (LikelyWrongDelimiterWarning(contentForWarning, delimiter) is { } delimWarn)
                 Console.Error.WriteLine(delimWarn);
 
+#if !CLOUD_ONLY
             // Release any running resident's file lock before direct-open (import bypasses resident)
             ResidentClient.SendClose(file.FullName);
+#endif
             using var handler = new OfficeCli.Handlers.ExcelHandler(file.FullName, editable: true);
             var msg = handler.Import(parentPath, csvContent, delimiter, header, startCell, decimalSeparator);
             if (json)
@@ -303,6 +305,7 @@ static partial class CommandBuilder
 
             // Check if the file is held by a resident process
             var fullPath = Path.GetFullPath(file);
+#if !CLOUD_ONLY
             if (ResidentClient.TryConnect(fullPath, out _))
             {
                 // Stale-resident recovery: if the on-disk file is gone (typical
@@ -323,6 +326,7 @@ static partial class CommandBuilder
                     };
                 }
             }
+#endif
 
             // Refuse to silently overwrite an existing file unless --force is set.
             // OpenXML SDK's Create truncates the target otherwise, which can destroy
@@ -351,6 +355,7 @@ static partial class CommandBuilder
             // when no resident pins the file (otherwise create fails file_locked
             // above); the watch server itself never opens the file. Best-effort:
             // a preview-refresh failure must never fail the create itself.
+#if !CLOUD_ONLY
             if (WatchServer.IsWatching(fullCreatedPath))
             {
                 try
@@ -373,6 +378,10 @@ static partial class CommandBuilder
             var residentStarted = noAuto == "1" || string.Equals(noAuto, "true", StringComparison.OrdinalIgnoreCase)
                 ? false
                 : TryStartResidentProcess(fullCreatedPath, idleSeconds: 60, out residentErr);
+#else
+            string? residentErr = null;
+            var residentStarted = false;
+#endif
             var residentSuffix = residentStarted
                 ? " (kept open in background for faster subsequent commands)"
                 : "";
@@ -444,7 +453,9 @@ static partial class CommandBuilder
             // ask it to flush to disk first — otherwise File.Copy reads the
             // stale pre-edit bytes (resident saves itself; we never open the
             // file here). Mirrors import's pre-direct-open resident handshake.
+#if !CLOUD_ONLY
             ResidentClient.SendSave(Path.GetFullPath(template));
+#endif
 
             var data = Core.TemplateMerger.ParseMergeData(dataArg);
             var mergeResult = Core.TemplateMerger.Merge(template, output, data, force);

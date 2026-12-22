@@ -5,7 +5,9 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using OfficeCli.Core;
+#if !CLOUD_ONLY
 using OfficeCli.Core.Plugins;
+#endif
 
 namespace OfficeCli.Handlers;
 
@@ -314,6 +316,9 @@ public static class DocumentHandlerFactory
     /// </summary>
     private static IDocumentHandler? TryOpenViaPlugin(string filePath, string ext, bool editable)
     {
+#if CLOUD_ONLY
+        return null;
+#else
         var dumpReader = PluginRegistry.FindFor(PluginKind.DumpReader, ext);
         if (dumpReader is not null)
         {
@@ -382,6 +387,7 @@ public static class DocumentHandlerFactory
         }
 
         return null;
+#endif
     }
 
     private static IDocumentHandler OpenHandlerWithRetry(string path, string ext, bool editable)

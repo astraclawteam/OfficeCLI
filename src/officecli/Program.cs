@@ -65,6 +65,7 @@ OfficeCli.Core.LocaleFontRegistry.OsLocaleSnapshot = System.Globalization.Cultur
 System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
 System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = System.Globalization.CultureInfo.InvariantCulture;
 
+#if !CLOUD_ONLY
 // On Unix, named-pipe sockets live under $TMPDIR; a long (sandbox-nested)
 // TMPDIR pushes them past the kernel's socket-path cap and resident/watch
 // startup breaks (issue #263). Must run before any pipe endpoint or
@@ -78,6 +79,7 @@ if (args.Length == 1 && args[0] == "__update-check__")
     OfficeCli.Core.UpdateChecker.RunRefresh();
     return 0;
 }
+#endif
 
 // Schema fingerprint: officecli --output-schema-crc → CRC32 of the embedded
 // schemas/help tree. Downstream automation pins this to detect property-
@@ -126,6 +128,7 @@ if (args.Length > 0)
     }
 }
 
+#if !CLOUD_ONLY
 // MCP commands: officecli mcp [target]
 if (args.Length >= 1 && args[0] == "mcp")
 {
@@ -256,10 +259,12 @@ if (args.Length >= 2 && args[0] == "config")
     OfficeCli.Core.CliLogger.LogCommand(args);
     return OfficeCli.Core.UpdateChecker.HandleConfigCommand(args.Skip(1).ToArray());
 }
+#endif
 
 // Log command
 OfficeCli.Core.CliLogger.LogCommand(args);
 
+#if !CLOUD_ONLY
 // Auto-install: if running outside ~/.local/bin/officecli, copy self there.
 // Fresh install → full Run() (binary + skills + MCP). Upgrade → binary only.
 OfficeCli.Core.Installer.MaybeAutoInstall(args);
@@ -267,6 +272,7 @@ OfficeCli.Core.Installer.MaybeAutoInstall(args);
 // Non-blocking update check: spawns background upgrade if stale
 if (Environment.GetEnvironmentVariable("OFFICECLI_SKIP_UPDATE") != "1")
     OfficeCli.Core.UpdateChecker.CheckInBackground();
+#endif
 
 var rootCommand = OfficeCli.CommandBuilder.BuildRootCommand();
 

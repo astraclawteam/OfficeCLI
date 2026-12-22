@@ -69,6 +69,7 @@ static partial class CommandBuilder
             // Without this, dump opens its own handler and collides with
             // the resident's lock ("file being used by another process").
             // Mirrors the TryResident calls in `get`/`query`/`set`.
+#if !CLOUD_ONLY
             if (TryResident(file.FullName, req =>
             {
                 req.Command = "dump";
@@ -77,6 +78,7 @@ static partial class CommandBuilder
                 req.Args["format"] = format;
                 if (!string.IsNullOrEmpty(outPath)) req.Args["out"] = outPath!;
             }, json) is {} rc) return rc;
+#endif
 
             // CONSISTENCY(dump-format-dispatch): mirrors docx vs pptx branch
             List<BatchItem> items;

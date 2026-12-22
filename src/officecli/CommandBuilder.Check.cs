@@ -24,11 +24,13 @@ static partial class CommandBuilder
         {
             var file = result.GetValue(validateFileArg)!;
 
+#if !CLOUD_ONLY
             if (result.GetValue(baselineOption) == null && TryResident(file.FullName, req =>
             {
                 req.Command = "validate";
                 req.Json = json;
             }, json) is {} rc) return rc;
+#endif
 
             using var handler = DocumentHandlerFactory.Open(file.FullName);
             var errors = handler.Validate();

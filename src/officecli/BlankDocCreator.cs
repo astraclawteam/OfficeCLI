@@ -42,6 +42,9 @@ public static class BlankDocCreator
     /// </summary>
     private static bool TryCreateViaPlugin(string path, string ext)
     {
+#if CLOUD_ONLY
+        return false;
+#else
         var plugin = OfficeCli.Core.Plugins.PluginRegistry.FindFor(
             OfficeCli.Core.Plugins.PluginKind.FormatHandler, ext);
         if (plugin is null) return false;
@@ -84,6 +87,7 @@ public static class BlankDocCreator
             { Code = "plugin_create_failed" };
         }
         return true;
+#endif
     }
 
     private static void CreateExcel(string path, string? locale = null)

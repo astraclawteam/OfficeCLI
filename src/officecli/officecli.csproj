@@ -31,6 +31,28 @@
     <MetadataUpdaterSupport>false</MetadataUpdaterSupport>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(CloudOnly)' == 'true'">
+    <DefineConstants>$(DefineConstants);CLOUD_ONLY</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(CloudOnly)' == 'true'">
+    <Compile Remove="ResidentClient.cs" />
+    <Compile Remove="ResidentServer.cs" />
+    <Compile Remove="Core/ResidentFlushPolicy.cs" />
+    <Compile Remove="CommandBuilder.Watch.cs" />
+    <Compile Remove="CommandBuilder.Mark.cs" />
+    <Compile Remove="CommandBuilder.Goto.cs" />
+    <Compile Remove="CommandBuilder.Plugins.cs" />
+    <Compile Remove="CommandBuilder.IntegrationStubs.cs" />
+    <Compile Remove="Core/Watch/**" />
+    <Compile Remove="Core/Plugins/**" />
+    <Compile Remove="Core/Mcp/**" />
+    <Compile Remove="McpServer.cs" />
+    <Compile Remove="McpInstaller.cs" />
+    <Compile Remove="Core/SkillInstaller.cs" />
+    <Compile Remove="Core/Installer.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="DocumentFormat.OpenXml" Version="3.4.1" />
     <PackageReference Include="System.CommandLine" Version="3.0.0-preview.2.26159.112" />
@@ -43,8 +65,8 @@
   <ItemGroup>
     <EmbeddedResource Include="Resources/preview.css" />
     <EmbeddedResource Include="Resources/preview.js" />
-    <EmbeddedResource Include="Resources/watch-sse-core.js" />
-    <EmbeddedResource Include="Resources/watch-overlay.js" />
+    <EmbeddedResource Include="Resources/watch-sse-core.js" Condition="'$(CloudOnly)' != 'true'" />
+    <EmbeddedResource Include="Resources/watch-overlay.js" Condition="'$(CloudOnly)' != 'true'" />
     <EmbeddedResource Include="Resources/cx-gallery/index.json">
       <LogicalName>OfficeCli.Resources.cx-gallery.index.json</LogicalName>
     </EmbeddedResource>
@@ -58,7 +80,7 @@
     </EmbeddedResource>
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(CloudOnly)' != 'true'">
     <!-- %(RecursiveDir) uses '\' on Windows and '/' on Linux/macOS; normalize to '/'
          so SkillInstaller's `skills/{folder}/…` prefix lookup works on all platforms. -->
     <EmbeddedResource Include="../../skills/**/*" LogicalName="skills/$([System.String]::Copy('%(RecursiveDir)').Replace('\','/'))%(Filename)%(Extension)" />

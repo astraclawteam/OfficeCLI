@@ -45,6 +45,7 @@ static partial class CommandBuilder
                 return GetSelectedAction(file.FullName, depth, json);
             }
 
+#if !CLOUD_ONLY
             if (TryResident(file.FullName, req =>
             {
                 req.Command = "get";
@@ -53,6 +54,7 @@ static partial class CommandBuilder
                 req.Args["depth"] = depth.ToString();
                 if (!string.IsNullOrEmpty(savePath)) req.Args["save"] = savePath;
             }, json) is {} rc) return rc;
+#endif
 
             using var handler = DocumentHandlerFactory.Open(file.FullName);
             var node = handler.Get(path, depth);
@@ -111,6 +113,14 @@ static partial class CommandBuilder
 
     private static int GetSelectedAction(string filePath, int depth, bool json)
     {
+#if CLOUD_ONLY
+        var msg = "watch selection is not available in cloud-only builds.";
+        if (json)
+            Console.WriteLine(OutputFormatter.WrapEnvelopeError(msg));
+        else
+            Console.Error.WriteLine($"Error: {msg}");
+        return 1;
+#else
         var paths = WatchNotifier.QuerySelection(filePath);
         if (paths == null)
         {
@@ -163,6 +173,7 @@ static partial class CommandBuilder
             Console.WriteLine(OutputFormatter.FormatNodes(flat, OutputFormat.Text));
         }
         return 0;
+#endif
     }
 
     private static Command BuildQueryCommand(Option<bool> jsonOption)
@@ -192,6 +203,7 @@ static partial class CommandBuilder
             if (compact && json)
                 throw new OfficeCli.Core.CliException("--compact is a plain-text line format; drop --json (or drop --compact for the JSON tree).") { Code = "invalid_value" };
 
+#if !CLOUD_ONLY
             if (TryResident(file.FullName, req =>
             {
                 req.Command = "query";
@@ -201,6 +213,7 @@ static partial class CommandBuilder
                 if (compact) req.Args["compact"] = "true";
                 if (fields != null) req.Args["fields"] = fields;
             }, json) is {} rc) return rc;
+#endif
 
             var format = json ? OutputFormat.Json : OutputFormat.Text;
 

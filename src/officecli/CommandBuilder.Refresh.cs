@@ -20,11 +20,13 @@ static partial class CommandBuilder
         {
             var file = result.GetValue(fileArg)!;
 
+#if !CLOUD_ONLY
             if (TryResident(file.FullName, req =>
             {
                 req.Command = "refresh";
                 req.Json = json;
             }, json) is { } rc) return rc;
+#endif
 
             var ext = Path.GetExtension(file.FullName).ToLowerInvariant();
             if (ext != ".docx" && ext != ".docm")

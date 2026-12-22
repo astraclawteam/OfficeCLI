@@ -34,6 +34,14 @@ static partial class CommandBuilder
             var file = result.GetValue(saveFileArg)!;
             var filePath = file.FullName;
 
+#if CLOUD_ONLY
+            var cloudMsg = $"{file.Name} is already saved to disk.";
+            if (json)
+                Console.WriteLine(OutputFormatter.WrapEnvelopeText(cloudMsg));
+            else
+                Console.WriteLine(cloudMsg);
+            return 0;
+#else
             // Probe without auto-starting. `save` is meaningless without a
             // pre-existing in-memory session, so we deliberately skip the
             // TryResident auto-start path that other verbs use.
@@ -71,6 +79,7 @@ static partial class CommandBuilder
             if (!string.IsNullOrEmpty(response.Stderr))
                 Console.Error.WriteLine(response.Stderr);
             return response.ExitCode;
+#endif
         }, json); });
 
         return saveCommand;

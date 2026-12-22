@@ -36,6 +36,7 @@ static partial class CommandBuilder
             var endRow = result.GetValue(rawEndOpt);
             var rawColsStr = result.GetValue(rawColsOpt);
 
+#if !CLOUD_ONLY
             if (TryResident(file.FullName, req =>
             {
                 req.Command = "raw";
@@ -44,6 +45,7 @@ static partial class CommandBuilder
                 if (endRow.HasValue) req.Args["end"] = endRow.Value.ToString();
                 if (rawColsStr != null) req.Args["cols"] = rawColsStr;
             }, json) is {} rc) return rc;
+#endif
 
             var rawCols = rawColsStr != null ? new HashSet<string>(rawColsStr.Split(',').Select(c => c.Trim().ToUpperInvariant())) : null;
 
@@ -81,6 +83,7 @@ static partial class CommandBuilder
             var action = result.GetValue(rawSetActionOpt)!;
             var xml = result.GetValue(rawSetXmlOpt);
 
+#if !CLOUD_ONLY
             if (TryResident(file.FullName, req =>
             {
                 req.Command = "raw-set";
@@ -89,6 +92,7 @@ static partial class CommandBuilder
                 req.Args["action"] = action;
                 if (xml != null) req.Args["xml"] = xml;
             }, json) is {} rc) return rc;
+#endif
 
             using var handler = DocumentHandlerFactory.Open(file.FullName, editable: true);
             var errorsBefore = handler.Validate().Select(e => e.Description).ToHashSet();
@@ -131,12 +135,14 @@ static partial class CommandBuilder
             var parent = OfficeCli.Core.MsysPathHint.Restore(result.GetValue(addPartParentArg)!)!;
             var type = result.GetValue(addPartTypeOpt)!;
 
+#if !CLOUD_ONLY
             if (TryResident(file, req =>
             {
                 req.Command = "add-part";
                 req.Args["parent"] = parent;
                 req.Args["type"] = type;
             }, json) is {} rc) return rc;
+#endif
 
             using var handler = DocumentHandlerFactory.Open(file, editable: true);
             var errorsBefore = handler.Validate().Select(e => e.Description).ToHashSet();

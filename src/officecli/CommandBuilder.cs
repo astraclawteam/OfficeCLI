@@ -24,6 +24,7 @@ static partial class CommandBuilder
             """);
         rootCommand.Add(jsonOption);
 
+#if !CLOUD_ONLY
         // ==================== open command (start resident) ====================
         var openFileArg = new Argument<FileInfo>("file") { Description = "Office document path (required even with open/close mode)" };
         var openCommand = new Command("open", "Start a resident process to keep the document in memory for faster subsequent commands");
@@ -173,6 +174,7 @@ static partial class CommandBuilder
         var unmarkBc = BuildUnmarkMarkCommand(jsonOption);  unmarkBc.Hidden = true; rootCommand.Add(unmarkBc);
         var getMarksBc = BuildGetMarksCommand(jsonOption);  getMarksBc.Hidden = true; rootCommand.Add(getMarksBc);
         var gotoBc = BuildGotoCommand(jsonOption);          gotoBc.Hidden = true; rootCommand.Add(gotoBc);
+#endif
         rootCommand.Add(BuildViewCommand(jsonOption));
         rootCommand.Add(BuildGetCommand(jsonOption));
         rootCommand.Add(BuildQueryCommand(jsonOption));
@@ -201,16 +203,19 @@ static partial class CommandBuilder
         rootCommand.Add(BuildSmartArtCommand(jsonOption));
         rootCommand.Add(BuildFidelitySnapshotCommand(jsonOption));
         rootCommand.Add(BuildFidelityDiffCommand(jsonOption));
+#if !CLOUD_ONLY
         rootCommand.Add(BuildPluginsCommand(jsonOption));
 
         foreach (var stub in BuildIntegrationStubCommands())
             rootCommand.Add(stub);
+#endif
 
         rootCommand.Add(BuildHelpCommand(jsonOption, rootCommand));
 
         return rootCommand;
     }
 
+#if !CLOUD_ONLY
     // ==================== Helper: fork a __resident-serve__ subprocess ====================
     //
     // Used by both `open` (explicit) and `create` (auto-start after
@@ -655,7 +660,7 @@ static partial class CommandBuilder
 
         return response.ExitCode;
     }
-
+#endif
 
     // ContainsNullByte — defensive guard for batch input. OOXML / xml-1.0
     // forbids U+0000 in any element or attribute content; an unfiltered NUL
@@ -2043,6 +2048,7 @@ static partial class CommandBuilder
     /// </summary>
     private static void NotifyWatch(IDocumentHandler handler, string filePath, string? changedPath)
     {
+#if !CLOUD_ONLY
         if (!WatchServer.IsWatching(filePath)) return;
 
         if (handler is OfficeCli.Handlers.ExcelHandler excel)
@@ -2078,10 +2084,12 @@ static partial class CommandBuilder
             }
         }
         WatchNotifier.NotifyIfWatching(filePath, new WatchMessage { Action = "full", FullHtml = ppt.ViewAsHtml() });
+#endif
     }
 
     private static void NotifyWatchRoot(IDocumentHandler handler, string filePath, int oldSlideCount)
     {
+#if !CLOUD_ONLY
         if (!WatchServer.IsWatching(filePath)) return;
 
         if (handler is OfficeCli.Handlers.ExcelHandler excel)
@@ -2115,6 +2123,7 @@ static partial class CommandBuilder
             return;
         }
         WatchNotifier.NotifyIfWatching(filePath, new WatchMessage { Action = "full", FullHtml = ppt.ViewAsHtml() });
+#endif
     }
 
     /// <summary>

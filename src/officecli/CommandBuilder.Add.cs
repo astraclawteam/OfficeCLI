@@ -147,6 +147,7 @@ static partial class CommandBuilder
 
             if (!string.IsNullOrEmpty(from))
             {
+#if !CLOUD_ONLY
                 // Copy from existing element
                 if (TryResident(file.FullName, req =>
                 {
@@ -157,6 +158,7 @@ static partial class CommandBuilder
                     if (position?.After != null) req.Args["after"] = position.After;
                     if (position?.Before != null) req.Args["before"] = position.Before;
                 }, json) is {} rc) return rc != 0 ? rc : (hadWarnings ? 2 : 0);
+#endif
 
                 using var handler = DocumentHandlerFactory.Open(file.FullName, editable: true);
                 var oldCount = (handler as OfficeCli.Handlers.PowerPointHandler)?.GetSlideCount() ?? 0;
@@ -169,6 +171,7 @@ static partial class CommandBuilder
             }
             else
             {
+#if !CLOUD_ONLY
                 if (TryResident(file.FullName, req =>
                 {
                     req.Command = "add";
@@ -179,6 +182,7 @@ static partial class CommandBuilder
                     if (position?.Before != null) req.Args["before"] = position.Before;
                     req.Props = ParsePropsArray(props);
                 }, json) is {} rc) return rc != 0 ? rc : (hadWarnings ? 2 : 0);
+#endif
 
                 // CONSISTENCY(prop-key-case): --prop keys are case-insensitive
                 // so "SRC=x" and "src=x" both resolve to the same handler key.
@@ -369,6 +373,7 @@ static partial class CommandBuilder
             // is guarded too.
             OfficeCli.Core.MutationSelectorGuard.EnsureScoped(path, "remove");
 
+#if !CLOUD_ONLY
             if (TryResident(file.FullName, req =>
             {
                 req.Command = "remove";
@@ -376,6 +381,7 @@ static partial class CommandBuilder
                 if (!string.IsNullOrEmpty(shift)) req.Args["shift"] = shift;
                 if (parsedProps != null) req.Props = parsedProps;
             }, json) is {} rc) return rc;
+#endif
 
             using var handler = DocumentHandlerFactory.Open(file.FullName, editable: true);
             var oldCount = (handler as OfficeCli.Handlers.PowerPointHandler)?.GetSlideCount() ?? 0;
@@ -396,11 +402,13 @@ static partial class CommandBuilder
             if (warning != null) message += $"\n{warning}";
             if (json) Console.WriteLine(OutputFormatter.WrapEnvelopeText(message));
             else Console.WriteLine(message);
+#if !CLOUD_ONLY
             var slideNum = WatchMessage.ExtractSlideNum(path);
             if (slideNum > 0 && !path.Contains("/shape["))
                 NotifyWatchRoot(handler, file.FullName, oldCount);
             else
                 NotifyWatch(handler, file.FullName, path);
+#endif
             return 0;
         }, json); });
 
@@ -460,6 +468,7 @@ static partial class CommandBuilder
 
             var moveProps = ParsePropsArray(props);
 
+#if !CLOUD_ONLY
             if (TryResident(file.FullName, req =>
             {
                 req.Command = "move";
@@ -470,6 +479,7 @@ static partial class CommandBuilder
                 if (position?.Before != null) req.Args["before"] = position.Before;
                 if (moveProps.Count > 0) req.Props = moveProps;
             }, json) is {} rc) return rc;
+#endif
 
             using var handler = DocumentHandlerFactory.Open(file.FullName, editable: true);
             var resultPath = handler.Move(path, to, position, moveProps.Count > 0 ? moveProps : null);
@@ -501,12 +511,14 @@ static partial class CommandBuilder
             var path1 = MsysPathHint.Restore(result.GetValue(swapPath1Arg)!)!;
             var path2 = MsysPathHint.Restore(result.GetValue(swapPath2Arg)!)!;
 
+#if !CLOUD_ONLY
             if (TryResident(file.FullName, req =>
             {
                 req.Command = "swap";
                 req.Args["path"] = path1;
                 req.Args["to"] = path2;
             }, json) is {} rc) return rc;
+#endif
 
             using var handler = DocumentHandlerFactory.Open(file.FullName, editable: true);
             var (p1, p2) = handler switch

@@ -83,7 +83,9 @@ internal static class UpdateChecker
         var currentVersion = GetCurrentVersion();
         if (currentVersion != null && config.LastSkillRefreshVersion != currentVersion)
         {
+#if !CLOUD_ONLY
             try { SkillInstaller.RefreshInstalled(); } catch { /* best effort */ }
+#endif
             config.LastSkillRefreshVersion = currentVersion;
             try { SaveConfig(config); } catch { /* best effort */ }
         }
