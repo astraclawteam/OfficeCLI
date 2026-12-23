@@ -12,6 +12,70 @@ namespace OfficeCli;
 
 static partial class CommandBuilder
 {
+    internal static List<ValidationError> FilterBaselineValidationErrors(
+        List<ValidationError> errors, string filePath, string baselinePath)
+    {
+        using var source = DocumentHandlerFactory.Open(baselinePath);
+        var sourceErrors = source.Validate();
+        using var oldZip = new ZipArchive(new FileStream(baselinePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite), ZipArchiveMode.Read);
+        using var newZip = new ZipArchive(new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite), ZipArchiveMode.Read);
+        string ThemeSignature(ZipArchive zip) {
+            var rels=zip.GetEntry("ppt/_rels/presentation.xml.rels");
+            if(rels==null) return "";
+            using var stream=rels.Open();
+            var themes=XDocument.Load(stream).Root!.Elements().Where(e => (string?)e.Attribute("Type") == "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme");
+            var values=new List<string>();
+            foreach(var theme in themes) {
+                if((string?)theme.Attribute("TargetMode")=="External") return "";
+                var target=new Uri(new Uri("http://package/ppt/"),(string?)theme.Attribute("Target") ?? "").AbsolutePath.TrimStart('/');
+                var entry=zip.GetEntry(target); if(entry==null) return "";
+                using var bytes=entry.Open();
+                values.Add(string.Join("|", theme.Attributes().Where(a => !a.IsNamespaceDeclaration).OrderBy(a => a.Name.ToString()).Select(a => a.Name + "=" + a.Value)) + Convert.ToHexString(SHA256.HashData(bytes)));
+            }
+            return string.Join("\n",values.Order());
+        }
+        var oldThemes=ThemeSignature(oldZip);
+        var sameThemes=oldThemes.Length>0 && oldThemes==ThemeSignature(newZip);
+        // True multiset diff by (ErrorType, Description, Part) so pre-existing vendor
+        // schema quirks (e.g. WPS etCustomData, legacy styles.xml / slide XML) in a
+        // modified part do not block legitimate edits, while any genuinely new error
+        // (or increased error count) is still surfaced.
+        var remainingExact = sourceErrors
+            .GroupBy(e => (e.ErrorType, e.Description, e.Path, e.Part))
+            .ToDictionary(g => g.Key, g => g.Count());
+        var remainingByPart = sourceErrors
+            .Where(e => e.ErrorType == "Schema" && e.Part != null)
+            .GroupBy(e => (e.ErrorType, e.Description, e.Part))
+            .ToDictionary(g => g.Key, g => g.Count());
+        return errors.Where(e => {
+            var exactKey = (e.ErrorType, e.Description, e.Path, e.Part);
+            var inheritedTheme = sameThemes && e.ErrorType == "Package" && e.Part == "/ppt/presentation.xml" && e.Description.Contains("can only have one instance of relationship") && e.Description.Contains("relationships/theme");
+            if (inheritedTheme && remainingExact.TryGetValue(exactKey, out var tCount) && tCount > 0)
+            {
+                remainingExact[exactKey] = tCount - 1;
+                return false;
+            }
+            if (e.ErrorType == "Schema" && e.Part != null)
+            {
+                if (remainingExact.TryGetValue(exactKey, out var exactCount) && exactCount > 0)
+                {
+                    remainingExact[exactKey] = exactCount - 1;
+                    var partKey = (e.ErrorType, e.Description, e.Part);
+                    if (remainingByPart.TryGetValue(partKey, out var pCount) && pCount > 0)
+                        remainingByPart[partKey] = pCount - 1;
+                    return false;
+                }
+                var looseKey = (e.ErrorType, e.Description, e.Part);
+                if (remainingByPart.TryGetValue(looseKey, out var looseCount) && looseCount > 0)
+                {
+                    remainingByPart[looseKey] = looseCount - 1;
+                    return false;
+                }
+            }
+            return true;
+        }).ToList();
+    }
+
     private static Command BuildValidateCommand(Option<bool> jsonOption)
     {
         var validateFileArg = new Argument<FileInfo>("file") { Description = "Office document path (required even with open/close mode)" };
@@ -36,42 +100,7 @@ static partial class CommandBuilder
             var errors = handler.Validate();
             if (result.GetValue(baselineOption) is {} baseline)
             {
-                using var source = DocumentHandlerFactory.Open(baseline.FullName);
-                using var oldZip = new ZipArchive(new FileStream(baseline.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite), ZipArchiveMode.Read);
-                using var newZip = new ZipArchive(new FileStream(file.FullName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite), ZipArchiveMode.Read);
-                var unchanged = new HashSet<string>();
-                string ThemeSignature(ZipArchive zip) {
-                    var rels=zip.GetEntry("ppt/_rels/presentation.xml.rels");
-                    if(rels==null) return "";
-                    using var stream=rels.Open();
-                    var themes=XDocument.Load(stream).Root!.Elements().Where(e => (string?)e.Attribute("Type") == "http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme");
-                    var values=new List<string>();
-                    foreach(var theme in themes) {
-                        if((string?)theme.Attribute("TargetMode")=="External") return "";
-                        var target=new Uri(new Uri("http://package/ppt/"),(string?)theme.Attribute("Target") ?? "").AbsolutePath.TrimStart('/');
-                        var entry=zip.GetEntry(target); if(entry==null) return "";
-                        using var bytes=entry.Open();
-                        values.Add(string.Join("|", theme.Attributes().Where(a => !a.IsNamespaceDeclaration).OrderBy(a => a.Name.ToString()).Select(a => a.Name + "=" + a.Value)) + Convert.ToHexString(SHA256.HashData(bytes)));
-                    }
-                    return string.Join("\n",values.Order());
-                }
-                var oldThemes=ThemeSignature(oldZip);
-                var sameThemes=oldThemes.Length>0 && oldThemes==ThemeSignature(newZip);
-                foreach (var part in errors.Select(e => e.Part).OfType<string>().Distinct())
-                {
-                    var a = oldZip.GetEntry(part.TrimStart('/')); var b = newZip.GetEntry(part.TrimStart('/'));
-                    if (a == null || b == null || a.Length != b.Length) continue;
-                    using var aa = a.Open(); using var bb = b.Open();
-                    if (SHA256.HashData(aa).SequenceEqual(SHA256.HashData(bb))) unchanged.Add(part);
-                }
-                var remaining = source.Validate().GroupBy(e => (e.ErrorType, e.Description, e.Path, e.Part)).ToDictionary(g => g.Key, g => g.Count());
-                errors = errors.Where(e => {
-                    var key = (e.ErrorType, e.Description, e.Path, e.Part);
-                    // Retain a vendor duplicate-theme relationship only when its exact graph and theme bytes are unchanged.
-                    var inheritedTheme = sameThemes && e.ErrorType == "Package" && e.Part == "/ppt/presentation.xml" && e.Description.Contains("can only have one instance of relationship") && e.Description.Contains("relationships/theme");
-                    if (!(inheritedTheme || (e.ErrorType == "Schema" && e.Part != null && unchanged.Contains(e.Part))) || !remaining.TryGetValue(key, out var count) || count == 0) return true;
-                    remaining[key] = count - 1; return false;
-                }).ToList();
+                errors = FilterBaselineValidationErrors(errors, file.FullName, baseline.FullName);
             }
             if (json)
             {

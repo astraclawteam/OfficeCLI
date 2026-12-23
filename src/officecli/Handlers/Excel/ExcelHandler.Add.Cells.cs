@@ -678,7 +678,7 @@ public partial class ExcelHandler
                         "Use type=string to keep the literal text.");
                 cell.DataType = cellType.ToLowerInvariant() switch
                 {
-                    "string" or "str" => new EnumValue<CellValues>(CellValues.String),
+                    "string" or "str" or "text" => new EnumValue<CellValues>(CellValues.String),
                     "number" or "num" => null,
                     "boolean" or "bool" => new EnumValue<CellValues>(CellValues.Boolean),
                     // CONSISTENCY(cell-type-parity): Bug #4 — Add must accept

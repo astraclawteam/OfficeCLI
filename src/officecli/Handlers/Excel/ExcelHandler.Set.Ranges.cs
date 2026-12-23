@@ -25,6 +25,7 @@ public partial class ExcelHandler
 
         // Separate range-level props from cell-level props
         var cellProps = new Dictionary<string, string>();
+        string? batchGridJson = null;
         // CONSISTENCY(range-action): sort/sortHeader are consumed together as a
         // range action (see sheet-level dispatch). If sort is present, apply it
         // after cell-level props are processed.
@@ -50,6 +51,9 @@ public partial class ExcelHandler
         {
             switch (key.ToLowerInvariant())
             {
+                case "values" or "datajson":
+                    batchGridJson = value;
+                    break;
                 case "sort":
                     sortSpec = value;
                     break;
@@ -170,6 +174,80 @@ public partial class ExcelHandler
                     // Treat as cell-level property to apply to every cell in the range
                     cellProps[key] = value;
                     break;
+            }
+        }
+
+        // Apply batch values/dataJson (1D row or 2D grid) across the range
+        if (batchGridJson != null)
+        {
+            using var gridDoc = System.Text.Json.JsonDocument.Parse(batchGridJson);
+            if (gridDoc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
+                throw new ArgumentException("Range 'values'/'dataJson' must be a JSON array (1D row or 2D rows).");
+            var gridRows = new List<List<string>>();
+            var rootArr = gridDoc.RootElement;
+            bool is2D = rootArr.GetArrayLength() > 0 && rootArr[0].ValueKind == System.Text.Json.JsonValueKind.Array;
+            if (is2D)
+            {
+                foreach (var rowEl in rootArr.EnumerateArray())
+                {
+                    if (rowEl.ValueKind != System.Text.Json.JsonValueKind.Array)
+                        throw new ArgumentException("Every row in 2D range 'values'/'dataJson' must be a JSON array.");
+                    var rVals = new List<string>();
+                    foreach (var cellEl in rowEl.EnumerateArray())
+                        rVals.Add(cellEl.ValueKind == System.Text.Json.JsonValueKind.String ? (cellEl.GetString() ?? "")
+                            : cellEl.ValueKind == System.Text.Json.JsonValueKind.Null ? ""
+                            : cellEl.GetRawText());
+                    gridRows.Add(rVals);
+                }
+            }
+            else
+            {
+                var rVals = new List<string>();
+                foreach (var cellEl in rootArr.EnumerateArray())
+                    rVals.Add(cellEl.ValueKind == System.Text.Json.JsonValueKind.String ? (cellEl.GetString() ?? "")
+                        : cellEl.ValueKind == System.Text.Json.JsonValueKind.Null ? ""
+                        : cellEl.GetRawText());
+                gridRows.Add(rVals);
+            }
+            var parts = rangeRef.Split(':');
+            var (startCol, startRow) = ParseCellReference(parts[0]);
+            var (endCol, endRow) = ParseCellReference(parts[1]);
+            var startColIdx = ColumnNameToIndex(startCol);
+            var endColIdx = ColumnNameToIndex(endCol);
+            var sheetData = ws.GetFirstChild<SheetData>();
+            if (sheetData == null)
+            {
+                sheetData = new SheetData();
+                ws.Append(sheetData);
+            }
+            var sheetDataBackup = (SheetData)sheetData.CloneNode(true);
+            try
+            {
+                int maxR = Math.Min(endRow - startRow + 1, gridRows.Count);
+                for (int ri = 0; ri < maxR; ri++)
+                {
+                    var rowVals = gridRows[ri];
+                    int maxC = Math.Min(endColIdx - startColIdx + 1, rowVals.Count);
+                    for (int ci = 0; ci < maxC; ci++)
+                    {
+                        var valStr = rowVals[ci];
+                        var cellRef = $"{IndexToColumnName(startColIdx + ci)}{startRow + ri}";
+                        var cell = FindOrCreateCell(sheetData, cellRef);
+                        var oneProp = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                        if (valStr.StartsWith('='))
+                            oneProp["formula"] = valStr[1..];
+                        else
+                            oneProp["value"] = valStr;
+                        ApplyCellProperties(cell, worksheet, oneProp);
+                        PruneEmptyCell(cell);
+                    }
+                }
+            }
+            catch
+            {
+                ws.ReplaceChild(sheetDataBackup, sheetData);
+                InvalidateRowIndex();
+                throw;
             }
         }
 

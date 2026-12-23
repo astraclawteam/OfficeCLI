@@ -117,16 +117,18 @@ internal static class EmuConverter
             {
                 // already parsed
             }
-            else if ((value.Contains('e') || value.Contains('E'))
-                     && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
+            else if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
             {
                 if (double.IsNaN(d) || double.IsInfinity(d))
                     throw new ArgumentException(
                         $"Invalid length value '{value}': must be a finite number.");
-                if (d > long.MaxValue || d < long.MinValue)
+                // Scientific notation ("1e6") stays raw EMU; plain decimal values ("0.5", "8.5")
+                // default to inches (standard slide layout unit when suffix is omitted).
+                var scaled = (value.Contains('e') || value.Contains('E')) ? d : d * EmuPerInchF;
+                if (scaled > long.MaxValue || scaled < long.MinValue)
                     throw new ArgumentException(
                         $"Invalid length value '{value}': exceeds the maximum EMU range.");
-                result = (long)Math.Round(d);
+                result = (long)Math.Round(scaled);
             }
             else
             {

@@ -274,7 +274,7 @@ public partial class ExcelHandler
                     }
                     break;
                 }
-                case "freeze":
+                case "freeze" or "freezepanes" or "freeze_panes":
                 {
                     var sheetViews = ws.GetFirstChild<SheetViews>();
                     if (sheetViews == null)
@@ -883,7 +883,22 @@ public partial class ExcelHandler
                         pageSetup = new PageSetup();
                         ws.AppendChild(pageSetup);
                     }
-                    pageSetup.PaperSize = ParseHelpers.SafeParseUint(value, "paperSize");
+                    uint? namedPaperSize = value.Trim().ToUpperInvariant() switch
+                    {
+                        "LETTER" => 1u,
+                        "TABLOID" => 3u,
+                        "LEDGER" => 4u,
+                        "LEGAL" => 5u,
+                        "STATEMENT" => 6u,
+                        "EXECUTIVE" => 7u,
+                        "A3" => 8u,
+                        "A4" => 9u,
+                        "A5" => 11u,
+                        "B4" => 12u,
+                        "B5" => 13u,
+                        _ => null,
+                    };
+                    pageSetup.PaperSize = namedPaperSize ?? ParseHelpers.SafeParseUint(value, "paperSize");
                     break;
                 }
                 case "fittopage":
@@ -891,11 +906,11 @@ public partial class ExcelHandler
                     // Treat "false"/"none"/"0" as a clear: drop FitToPage flag and any
                     // FitToWidth/FitToHeight overrides so readback no longer reports
                     // a fittopage value.
-                    var fitParts = value.Split('x', 'X');
+                    var fitParts = value.Split('x', 'X', ',');
                     uint fw = 0, fh = 0;
                     bool isWxH = fitParts.Length == 2
-                        && uint.TryParse(fitParts[0], out fw)
-                        && uint.TryParse(fitParts[1], out fh);
+                        && uint.TryParse(fitParts[0].Trim(), out fw)
+                        && uint.TryParse(fitParts[1].Trim(), out fh);
                     // A value that LOOKS like the WxH form but fails to parse
                     // must not fall through to the boolean parser — the
                     // resulting "Invalid boolean value" message pointed users

@@ -390,6 +390,12 @@ internal static class SpacingConverter
         if (trimmed.EndsWith("in", StringComparison.OrdinalIgnoreCase))
             return ParseNumber(trimmed[..^2], "spacing") * PointsPerInch;
 
+        if (trimmed.EndsWith("dxa", StringComparison.OrdinalIgnoreCase))
+            return ParseNumber(trimmed[..^3], "spacing") / TwipsPerPoint;
+
+        if (trimmed.EndsWith("twips", StringComparison.OrdinalIgnoreCase))
+            return ParseNumber(trimmed[..^5], "spacing") / TwipsPerPoint;
+
         // Bare number
         var num = ParseNumber(trimmed, "spacing");
         return bareIsPoints ? num : num / TwipsPerPoint; // twips → points if Word

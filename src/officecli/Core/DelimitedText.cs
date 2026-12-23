@@ -18,8 +18,162 @@ namespace OfficeCli.Core;
 /// preserve blank source lines to keep row numbers aligned with the sheet,
 /// while a table built from `data=` wants empty rows dropped.
 /// </summary>
+public sealed record JsonTableCell(
+    string Text,
+    int ColSpan = 1,
+    string? Align = null,
+    bool? Bold = null,
+    bool? Italic = null,
+    string? Color = null,
+    string? Size = null,
+    string? Fill = null);
+
 public static class DelimitedText
 {
+    /// <summary>
+    /// Parse a Word/PPTX <c>dataJson</c> grid while preserving explicit per-cell
+    /// <c>colspan</c> and optional cell formatting (<c>align</c>, <c>bold</c>,
+    /// <c>italic</c>, <c>color</c>, <c>size</c>, <c>fill</c>/<c>shading</c>).
+    /// Validates logical column counts (sum of colspans), upgrades 1-cell full-width
+    /// banner rows when <paramref name="allowSingleCellBanner"/> is true, and safely
+    /// trims strictly-empty trailing padding cells without shifting business values.
+    /// </summary>
+    public static (JsonTableCell[][] Rows, int ColCount) ParseRichJsonGrid(string content, bool allowSingleCellBanner = false)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            throw new ArgumentException("Table 'dataJson' is empty.");
+
+        using var document = JsonDocument.Parse(content);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+            throw new ArgumentException("Table 'dataJson' must be a JSON array of row arrays.");
+
+        var rows = new List<List<JsonTableCell>>();
+        foreach (var rowElement in document.RootElement.EnumerateArray())
+        {
+            if (rowElement.ValueKind != JsonValueKind.Array)
+                throw new ArgumentException("Every table 'dataJson' row must be a JSON array.");
+            var cells = new List<JsonTableCell>();
+            foreach (var cellEl in rowElement.EnumerateArray())
+                cells.Add(ParseRichCell(cellEl));
+            rows.Add(cells);
+        }
+
+        if (rows.Count == 0 || rows.All(r => r.Count == 0))
+            throw new ArgumentException("Table 'dataJson' is empty — provide at least one cell.");
+
+        // Determine target logical column count: prefer header row's span sum when all non-banner rows match it
+        // (or exceed it only via trailing strictly-empty cells), otherwise the max span sum.
+        var rowSpans = rows.Select(r => r.Sum(c => c.ColSpan)).ToArray();
+        var expected = rowSpans.Max();
+        if (rows[0].Sum(c => c.ColSpan) is var headerSpan && headerSpan > 1 && headerSpan < expected)
+        {
+            bool excessAreAllTrailingEmpty = rows.All(r =>
+            {
+                var span = r.Sum(c => c.ColSpan);
+                if (span <= headerSpan) return true;
+                int excess = span - headerSpan;
+                int trailingEmpty = 0;
+                for (int k = r.Count - 1; k >= 0 && trailingEmpty < excess; k--)
+                {
+                    if (r[k].ColSpan == 1 && string.IsNullOrEmpty(r[k].Text)) trailingEmpty++;
+                    else break;
+                }
+                return trailingEmpty == excess;
+            });
+            if (excessAreAllTrailingEmpty)
+                expected = headerSpan;
+        }
+        if (expected <= 0)
+            throw new ArgumentException("Table 'dataJson' first row is empty.");
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            var r = rows[i];
+            int span = r.Sum(c => c.ColSpan);
+            if (span > expected)
+            {
+                int excess = span - expected;
+                int trailingEmpty = 0;
+                for (int k = r.Count - 1; k >= 0 && trailingEmpty < excess; k--)
+                {
+                    if (r[k].ColSpan == 1 && string.IsNullOrEmpty(r[k].Text)) trailingEmpty++;
+                    else break;
+                }
+                if (trailingEmpty == excess)
+                {
+                    r.RemoveRange(r.Count - excess, excess);
+                    span = expected;
+                }
+            }
+            if (span == expected) continue;
+            if (allowSingleCellBanner && expected > 1 && r.Count == 1 && r[0].ColSpan == 1)
+            {
+                r[0] = r[0] with { ColSpan = expected };
+                continue;
+            }
+            throw new ArgumentException(
+                $"Table 'dataJson' row {i + 1} has {span} cell(s), but expected {expected}. "
+                + "Quote delimiter-containing cells or use dataJson with explicit row arrays/colspan; ragged rows are not padded because that can corrupt business data.");
+        }
+
+        return (rows.Select(r => r.ToArray()).ToArray(), expected);
+    }
+
+    private static JsonTableCell ParseRichCell(JsonElement cell)
+    {
+        if (cell.ValueKind != JsonValueKind.Object)
+            return new JsonTableCell(JsonScalarText(cell));
+
+        var text = JsonCellText(cell);
+        int colSpan = 1;
+        if (TryGetPropIgnoreCase(cell, "colspan", out var csEl) || TryGetPropIgnoreCase(cell, "gridspan", out csEl))
+        {
+            if (csEl.ValueKind == JsonValueKind.Number && csEl.TryGetInt32(out var n) && n >= 1) colSpan = n;
+            else if (csEl.ValueKind == JsonValueKind.String && int.TryParse(csEl.GetString(), out var ns) && ns >= 1) colSpan = ns;
+        }
+        string? StrProp(params string[] names)
+        {
+            foreach (var n in names)
+                if (TryGetPropIgnoreCase(cell, n, out var el))
+                    return el.ValueKind == JsonValueKind.String ? el.GetString() : (el.ValueKind == JsonValueKind.Number ? el.GetRawText() : null);
+            return null;
+        }
+        bool? BoolProp(params string[] names)
+        {
+            foreach (var n in names)
+                if (TryGetPropIgnoreCase(cell, n, out var el))
+                {
+                    if (el.ValueKind == JsonValueKind.True) return true;
+                    if (el.ValueKind == JsonValueKind.False) return false;
+                    if (el.ValueKind == JsonValueKind.String && bool.TryParse(el.GetString(), out var b)) return b;
+                }
+            return null;
+        }
+        return new JsonTableCell(
+            text,
+            colSpan,
+            Align: StrProp("align", "alignment"),
+            Bold: BoolProp("bold"),
+            Italic: BoolProp("italic"),
+            Color: StrProp("color", "fontColor"),
+            Size: StrProp("size", "fontSize"),
+            Fill: StrProp("fill", "shading", "background"));
+    }
+
+    private static bool TryGetPropIgnoreCase(JsonElement obj, string name, out JsonElement value)
+    {
+        foreach (var prop in obj.EnumerateObject())
+        {
+            if (prop.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = prop.Value;
+                return true;
+            }
+        }
+        value = default;
+        return false;
+    }
+
     /// <summary>
     /// Parse the lossless table form accepted by <c>dataJson=</c>. The root
     /// value must be an array of equally-sized row arrays. Cells may be JSON
@@ -29,7 +183,7 @@ public static class DelimitedText
     /// This keeps values such as "12,480" in one cell without depending on
     /// delimiter quoting and gives project planners a typed, auditable input.
     /// </summary>
-    public static string[][] ParseJsonGrid(string content)
+    public static string[][] ParseJsonGrid(string content, bool allowSingleCellBanner = false)
     {
         if (string.IsNullOrWhiteSpace(content))
             throw new ArgumentException("Table 'dataJson' is empty.");
@@ -46,28 +200,32 @@ public static class DelimitedText
             rows.Add(rowElement.EnumerateArray().Select(JsonCellText).ToArray());
         }
 
-        EnsureRectangular(rows, "dataJson");
+        EnsureRectangular(rows, "dataJson", allowSingleCellBanner);
         return rows.ToArray();
     }
 
     /// <summary>
     /// Reject ragged tables instead of padding them and silently shifting
-    /// business values into the wrong columns.
+    /// business values into the wrong columns. When <paramref name="allowSingleCellBanner"/>
+    /// is true (Word tables), a 1-cell row inside a multi-column table is accepted
+    /// as an explicit full-width banner row rendered with <c>gridSpan</c>.
     /// </summary>
-    public static void EnsureRectangular(IReadOnlyList<string[]> rows, string propertyName = "data")
+    public static void EnsureRectangular(IReadOnlyList<string[]> rows, string propertyName = "data", bool allowSingleCellBanner = false)
     {
         if (rows.Count == 0 || rows.All(row => row.Length == 0))
             throw new ArgumentException($"Table '{propertyName}' is empty — provide at least one cell.");
 
-        var expected = rows[0].Length;
+        var expected = allowSingleCellBanner ? rows.Max(row => row.Length) : rows[0].Length;
         if (expected == 0)
             throw new ArgumentException($"Table '{propertyName}' first row is empty.");
-        for (var index = 1; index < rows.Count; index++)
+        for (var index = 0; index < rows.Count; index++)
         {
-            if (rows[index].Length != expected)
-                throw new ArgumentException(
-                    $"Table '{propertyName}' row {index + 1} has {rows[index].Length} cell(s), but row 1 has {expected}. "
-                    + "Quote delimiter-containing cells or use dataJson with explicit row arrays; ragged rows are not padded because that can corrupt business data.");
+            var len = rows[index].Length;
+            if (len == expected) continue;
+            if (allowSingleCellBanner && expected > 1 && len == 1) continue;
+            throw new ArgumentException(
+                $"Table '{propertyName}' row {index + 1} has {len} cell(s), but expected {expected}. "
+                + "Quote delimiter-containing cells or use dataJson with explicit row arrays; ragged rows are not padded because that can corrupt business data.");
         }
     }
 

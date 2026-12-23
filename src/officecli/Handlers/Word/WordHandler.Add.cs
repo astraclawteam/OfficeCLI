@@ -48,6 +48,62 @@ public partial class WordHandler
         LastAddWarnings = new List<string>();
         LastUnrecognizedLatex = new List<string>();
 
+        // Wide-in heading & common semantic block aliases (heading/h1..6, ul/ol/list/li/bullet, subtitle, text).
+        var typeTrim = type.Trim();
+        var headingMatch = System.Text.RegularExpressions.Regex.Match(
+            typeTrim, @"^(?:heading|h)([1-6])?$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (headingMatch.Success && (typeTrim.Equals("heading", StringComparison.OrdinalIgnoreCase) || headingMatch.Groups[1].Success))
+        {
+            int level = 1;
+            if (headingMatch.Groups[1].Success)
+                level = int.Parse(headingMatch.Groups[1].Value);
+            else if (properties.TryGetValue("level", out var lvlStr) && int.TryParse(lvlStr, out var parsedLvl))
+                level = Math.Clamp(parsedLvl, 1, 6);
+            properties.Remove("level");
+            if (!properties.ContainsKey("style"))
+                properties["style"] = $"Heading{level}";
+            type = "paragraph";
+        }
+        else if (typeTrim.ToLowerInvariant() is "ul" or "ol" or "list" or "bullet" or "list-item" or "li" or "ordered_list" or "numbered")
+        {
+            if (!properties.ContainsKey("list"))
+                properties["list"] = typeTrim.ToLowerInvariant() is "ol" or "ordered_list" or "numbered" ? "decimal" : "bullet";
+            type = "paragraph";
+        }
+        else if (typeTrim.Equals("title", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!properties.ContainsKey("style"))
+                properties["style"] = "Title";
+            type = "paragraph";
+        }
+        else if (typeTrim.Equals("subtitle", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!properties.ContainsKey("style"))
+                properties["style"] = "Subtitle";
+            type = "paragraph";
+        }
+        else if (typeTrim.Equals("italic", StringComparison.OrdinalIgnoreCase))
+        {
+            if (!properties.ContainsKey("italic"))
+                properties["italic"] = "true";
+            type = "paragraph";
+        }
+        else if (typeTrim.ToLowerInvariant() is "page-break" or "pagebreak" or "page")
+        {
+            if (!properties.ContainsKey("type"))
+                properties["type"] = "page";
+            type = "break";
+        }
+        else if (typeTrim.Equals("omml", StringComparison.OrdinalIgnoreCase))
+        {
+            type = "equation";
+        }
+        else if (typeTrim.Equals("text", StringComparison.OrdinalIgnoreCase)
+            || (typeTrim.Equals("add", StringComparison.OrdinalIgnoreCase) && properties.ContainsKey("text")))
+        {
+            type = "paragraph";
+        }
+
         // Reject negative --index up front with a clean message instead of
         // letting it fall through and surface as a raw .NET
         // ArgumentOutOfRangeException from collection indexing. Applies to

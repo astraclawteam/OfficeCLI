@@ -83,6 +83,7 @@ public partial class ExcelHandler
                 columns.PrependChild(col);
         }
 
+        var styleProps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (key, value) in properties)
         {
             switch (key.ToLowerInvariant())
@@ -114,33 +115,32 @@ public partial class ExcelHandler
                     }
                     break;
                 case "numfmt" or "numberformat" or "format":
-                {
-                    // A column number format is applied via a style reference
-                    // (<col s="N">), NOT a raw attribute — CT_Col has no numFmt
-                    // attribute, so writing one (the old default-case fallback)
-                    // produced schema-invalid XML that failed `validate`.
-                    // Register the format in the stylesheet and point the
-                    // column's style at the resulting cellXf.
-                    var colWorkbookPart = _doc.WorkbookPart
-                        ?? throw new InvalidOperationException("Workbook not found");
-                    var colStyleManager = new ExcelStyleManager(colWorkbookPart);
-                    var tempCell = new Cell { StyleIndex = col.Style };
-                    col.Style = colStyleManager.ApplyStyle(
-                        tempCell,
-                        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["numberformat"] = value },
-                        unsupported);
-                    _dirtyStylesheet = true;
+                    styleProps["numberformat"] = value;
                     break;
-                }
-                default:
-                    // Long-tail Column attribute (CT_Col attrs beyond width/
-                    // hidden/outlineLevel/collapsed/customWidth — e.g. style,
-                    // bestFit, phonetic). Set as raw OOXML attribute. Symmetric
-                    // with the column Get reader which now uses
-                    // FillUnknownAttrProps for unrecognized attrs. Preserve
-                    // original case (OOXML attribute names are case-sensitive).
+                case "style" or "bestfit" or "phonetic" or "customwidth" or "min" or "max":
+                    // Legal CT_Col OOXML attributes only.
                     col.SetAttribute(new DocumentFormat.OpenXml.OpenXmlAttribute("", key, "", value));
                     break;
+                default:
+                    // Cell-level style properties on a column (wrap, wrapText,
+                    // alignment.*, bold, font.*, fill, border.*) must be applied
+                    // via <col s="N"> (ExcelStyleManager), NEVER written as raw
+                    // undeclared attributes on <x:col>.
+                    styleProps[key] = value;
+                    break;
+            }
+        }
+        if (styleProps.Count > 0)
+        {
+            var colWorkbookPart = _doc.WorkbookPart
+                ?? throw new InvalidOperationException("Workbook not found");
+            var colStyleManager = new ExcelStyleManager(colWorkbookPart);
+            var tempCell = new Cell { StyleIndex = col.Style };
+            var newStyle = colStyleManager.ApplyStyle(tempCell, styleProps, unsupported);
+            if (newStyle != (col.Style?.Value ?? 0u) || col.Style != null)
+            {
+                col.Style = newStyle;
+                _dirtyStylesheet = true;
             }
         }
 

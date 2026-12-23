@@ -3188,14 +3188,58 @@ public partial class WordHandler
                     break;
                 case "colwidths" or "colWidths":
                 {
-                    var parts = value.Split(',');
-                    // BUG-R1-01 / BUG-R1-P2-9: reject negative/zero widths
-                    // up front. Mirrors Add path validation.
-                    foreach (var p in parts)
+                    string[] parts;
+                    var cwTrim = value.Trim();
+                    if (cwTrim.StartsWith('['))
                     {
-                        var trimmed = p.Trim();
-                        if (long.TryParse(trimmed, out var pv) && pv <= 0)
-                            throw new ArgumentException($"Invalid 'colwidths' value: '{trimmed}'. Each column width must be a positive integer (in twips).");
+                        try
+                        {
+                            using var cwDoc = System.Text.Json.JsonDocument.Parse(cwTrim);
+                            if (cwDoc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
+                                throw new ArgumentException($"Invalid 'colwidths' JSON: '{value}'.");
+                            parts = cwDoc.RootElement.EnumerateArray().Select(el => el.ValueKind switch
+                            {
+                                System.Text.Json.JsonValueKind.String => el.GetString() ?? "",
+                                System.Text.Json.JsonValueKind.Number => el.GetRawText(),
+                                _ => throw new ArgumentException($"Invalid 'colwidths' array element: '{el.GetRawText()}'.")
+                            }).ToArray();
+                        }
+                        catch (System.Text.Json.JsonException ex)
+                        {
+                            throw new ArgumentException($"Invalid 'colwidths' JSON: {ex.Message}");
+                        }
+                    }
+                    else
+                    {
+                        parts = value.Split(',');
+                    }
+                    long usableTwips = 9360L;
+                    {
+                        var sectPr = _doc.MainDocumentPart?.Document?.Body?
+                            .Descendants<SectionProperties>().LastOrDefault();
+                        var pgSz = sectPr?.GetFirstChild<PageSize>();
+                        var pgMar = sectPr?.GetFirstChild<PageMargin>();
+                        usableTwips = Math.Max(1, (long)(pgSz?.Width?.Value ?? 12240u) - (long)(pgMar?.Left?.Value ?? 1440u) - (long)(pgMar?.Right?.Value ?? 1440u));
+                    }
+                    var parsedWidths = new uint[parts.Length];
+                    for (int ci = 0; ci < parts.Length; ci++)
+                    {
+                        var trimmed = parts[ci].Trim();
+                        if (trimmed.EndsWith('%'))
+                        {
+                            var pctVal = ParseHelpers.SafeParseDouble(trimmed.TrimEnd('%'), "colwidths");
+                            if (pctVal <= 0)
+                                throw new ArgumentException($"Invalid 'colwidths' value: '{trimmed}'. Percentage must be positive.");
+                            parsedWidths[ci] = (uint)Math.Max(1, Math.Round(usableTwips * (pctVal / 100.0)));
+                        }
+                        else
+                        {
+                            if (long.TryParse(trimmed, out var pv) && pv <= 0)
+                                throw new ArgumentException($"Invalid 'colwidths' value: '{trimmed}'. Each column width must be a positive integer (in twips).");
+                            parsedWidths[ci] = ParseTwips(trimmed);
+                            if (parsedWidths[ci] == 0)
+                                throw new ArgumentException($"Invalid 'colwidths' value: '{trimmed}'. Each column width must be a positive integer (in twips).");
+                        }
                     }
                     var tblGrid = tbl.GetFirstChild<TableGrid>();
                     if (tblGrid == null)
@@ -3204,15 +3248,10 @@ public partial class WordHandler
                         tbl.InsertAfter(tblGrid, tblPr);
                     }
                     var gridCols = tblGrid.Elements<GridColumn>().ToList();
-                    // BUG-R1-P1-5 / BUG-R1-04: when fewer values than cols are
-                    // supplied, leave the gridCol slots beyond `parts.Length`
-                    // untouched. We then re-stamp tcW for ALL cells from the
-                    // (possibly-partially-updated) gridCol widths so partial
-                    // updates do not leave cells 3,4,… orphaned without tcW.
                     var newGridSnapshot = new List<long>();
-                    for (int ci = 0; ci < parts.Length; ci++)
+                    for (int ci = 0; ci < parsedWidths.Length; ci++)
                     {
-                        var twips = ParseTwips(parts[ci].Trim());
+                        var twips = parsedWidths[ci];
                         if (ci < gridCols.Count)
                             gridCols[ci].Width = twips.ToString();
                         else

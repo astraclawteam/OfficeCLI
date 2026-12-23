@@ -1661,7 +1661,7 @@ internal class ExcelStyleManager
     private static BorderStyleValues ParseBorderStyle(string value) =>
         value.ToLowerInvariant() switch
         {
-            "thin" => BorderStyleValues.Thin,
+            "thin" or "true" or "1" or "yes" or "single" => BorderStyleValues.Thin,
             "medium" => BorderStyleValues.Medium,
             "thick" => BorderStyleValues.Thick,
             "double" => BorderStyleValues.Double,
@@ -1674,7 +1674,7 @@ internal class ExcelStyleManager
             "mediumdashdot" => BorderStyleValues.MediumDashDot,
             "mediumdashdotdot" => BorderStyleValues.MediumDashDotDot,
             "slantdashdot" => BorderStyleValues.SlantDashDot,
-            "none" => BorderStyleValues.None,
+            "none" or "false" or "0" or "no" => BorderStyleValues.None,
             _ => throw new ArgumentException($"Invalid border style: '{value}'. Valid values: thin, medium, thick, double, dashed, dotted, dashdot, dashdotdot, hair, mediumdashed, mediumdashdot, mediumdashdotdot, slantdashdot, none."),
         };
 

@@ -389,7 +389,7 @@ public partial class ExcelHandler
                     }
                     cell.DataType = value.ToLowerInvariant() switch
                     {
-                        "string" or "str" => new EnumValue<CellValues>(CellValues.String),
+                        "string" or "str" or "text" => new EnumValue<CellValues>(CellValues.String),
                         "number" or "num" => null,
                         "boolean" or "bool" => new EnumValue<CellValues>(CellValues.Boolean),
                         "date" => null, // Dates are stored as numbers; format is applied via numberformat below
@@ -442,6 +442,13 @@ public partial class ExcelHandler
                     };
                     cell.CellValue = null;
                     cell.RemoveAllChildren<InlineString>();
+                    break;
+                }
+                case "columnwidth" or "colwidth":
+                {
+                    var colLetters = new string(cellRef.TakeWhile(char.IsLetter).ToArray()).ToUpperInvariant();
+                    if (!string.IsNullOrEmpty(colLetters))
+                        SetColumn(worksheet, colLetters, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["width"] = value });
                     break;
                 }
                 case "ref":

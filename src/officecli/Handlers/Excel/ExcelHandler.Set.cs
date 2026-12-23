@@ -16,6 +16,8 @@ namespace OfficeCli.Handlers;
 
 public partial class ExcelHandler
 {
+    internal bool AutoCreateSheetsOnSet { get; set; }
+
     public List<string> Set(string path, Dictionary<string, string> properties)
         => MarkModified(() => SetCore(path, properties));
 
@@ -133,6 +135,26 @@ public partial class ExcelHandler
         var sheetName = segments[0];
 
         var worksheet = FindWorksheet(sheetName);
+        if (worksheet == null && AutoCreateSheetsOnSet && !string.IsNullOrWhiteSpace(sheetName) && segments.Length >= 2)
+        {
+            var existingSheets = GetWorksheets();
+            bool renamedDefault = false;
+            if (existingSheets.Count == 1
+                && existingSheets[0].Name.Equals("Sheet1", StringComparison.OrdinalIgnoreCase))
+            {
+                var firstSheetData = existingSheets[0].Part.Worksheet?.GetFirstChild<SheetData>();
+                bool hasCells = firstSheetData != null && firstSheetData.Elements<Row>().Any(r => r.Elements<Cell>().Any());
+                if (!hasCells)
+                {
+                    SetSheetLevel(existingSheets[0].Part, existingSheets[0].Name,
+                        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["name"] = sheetName });
+                    renamedDefault = true;
+                }
+            }
+            if (!renamedDefault)
+                Add("/", "sheet", null, new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["name"] = sheetName });
+            worksheet = FindWorksheet(sheetName);
+        }
         if (worksheet == null)
             throw SheetNotFoundException(sheetName);
 
@@ -227,13 +249,22 @@ public partial class ExcelHandler
             return axisUnsupported;
         }
 
-        // Handle /SheetName/col[X] where X is a column letter (A) or numeric index (1)
-        var colMatch = Regex.Match(cellRef, @"^col\[([A-Za-z0-9]+)\]$", RegexOptions.IgnoreCase);
+        // Handle /SheetName/col[X] or /SheetName/columns/X or /SheetName/cols/X
+        var colMatch = Regex.Match(cellRef, @"^(?:col\[([A-Za-z0-9]+)\]|(?:columns|cols|col)/([A-Za-z0-9]+))$", RegexOptions.IgnoreCase);
         if (colMatch.Success)
         {
-            var colValue = colMatch.Groups[1].Value;
+            var colValue = colMatch.Groups[1].Success ? colMatch.Groups[1].Value : colMatch.Groups[2].Value;
             var colName = int.TryParse(colValue, out var colNumIdx) ? IndexToColumnName(colNumIdx) : colValue.ToUpperInvariant();
             return SetColumn(worksheet, colName, properties);
+        }
+
+        // Handle bare single-column shorthand /SheetName/A (1-3 ASCII letters within A..XFD)
+        if (Regex.IsMatch(cellRef, @"^[A-Za-z]{1,3}$"))
+        {
+            var bareCol = cellRef.ToUpperInvariant();
+            var bareColIdx = ColumnNameToIndex(bareCol);
+            if (bareColIdx >= 1 && bareColIdx <= 16384)
+                return SetColumn(worksheet, bareCol, properties);
         }
 
         // Handle /SheetName/row[N]

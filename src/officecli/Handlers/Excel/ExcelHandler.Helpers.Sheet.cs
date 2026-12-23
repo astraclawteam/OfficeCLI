@@ -123,6 +123,15 @@ public partial class ExcelHandler
                 path = path[1..];
         }
         if (path.Equals("/workbook", StringComparison.OrdinalIgnoreCase)) return "/";
+        // Bare cell or range ref without sheet name (e.g. "A1", "A1:G1", "/A1", "/A1:G1")
+        // when it does not match an existing sheet name: default to first sheet.
+        var strippedRef = path.StartsWith('/') ? path[1..] : path;
+        if (System.Text.RegularExpressions.Regex.IsMatch(strippedRef, @"^[A-Za-z]{1,3}\d+(?::[A-Za-z]{1,3}\d+)?$"))
+        {
+            var sheets = GetWorksheets();
+            if (sheets.Count > 0 && !sheets.Any(w => w.Name.Equals(strippedRef, StringComparison.OrdinalIgnoreCase)))
+                return $"/{sheets[0].Name}/{strippedRef.ToUpperInvariant()}";
+        }
         if (path.StartsWith('/')) return path;
         // Excel-quoted sheet ref: 'My Data'!A1 — the '!' separator is the one
         // FOLLOWING the closing quote (the name itself may contain '!').
@@ -163,6 +172,15 @@ public partial class ExcelHandler
                 return $"/{sheet}/col[{wholeCol.Groups[1].Value.ToUpperInvariant()}]";
 
             return $"/{sheet}/{selector}";
+        }
+        // Bare cell or range ref without sheet name (e.g. "A1", "A1:G1", "/A1")
+        // when it does not match an existing sheet name: default to first sheet.
+        var stripped = path.StartsWith('/') ? path[1..] : path;
+        if (System.Text.RegularExpressions.Regex.IsMatch(stripped, @"^[A-Za-z]{1,3}\d+(?::[A-Za-z]{1,3}\d+)?$"))
+        {
+            var sheets = GetWorksheets();
+            if (sheets.Count > 0 && !sheets.Any(w => w.Name.Equals(stripped, StringComparison.OrdinalIgnoreCase)))
+                return $"/{sheets[0].Name}/{stripped.ToUpperInvariant()}";
         }
         return path;
     }

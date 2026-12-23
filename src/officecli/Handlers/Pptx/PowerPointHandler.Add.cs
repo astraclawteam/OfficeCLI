@@ -52,7 +52,29 @@ public partial class PowerPointHandler
             return AddPptAtFindPosition(parentPath, type, findValue, isAfter, properties);
         }
 
-        return type.ToLowerInvariant() switch
+        var typeLow = type.ToLowerInvariant();
+        if (typeLow is "rect" or "rectangle" or "roundrect" or "roundedrect" or "roundedrectangle"
+            or "ellipse" or "oval" or "triangle" or "diamond" or "star" or "callout" or "line" or "arrow")
+        {
+            if (!properties.ContainsKey("preset") && !properties.ContainsKey("shape"))
+                properties["preset"] = typeLow switch
+                {
+                    "rectangle" => "rect",
+                    "roundrect" or "roundedrect" or "roundedrectangle" => "roundRect",
+                    "oval" => "ellipse",
+                    "star" => "star5",
+                    "callout" => "wedgeRectCallout",
+                    "arrow" => "rightArrow",
+                    _ => typeLow,
+                };
+            typeLow = "shape";
+        }
+        else if (typeLow == "text")
+        {
+            typeLow = "textbox";
+        }
+
+        return typeLow switch
         {
             "slide" => AddSlide(parentPath, index, properties),
             "shape" or "textbox" when properties != null && properties.ContainsKey("formula") => AddEquation(parentPath, index, properties),
@@ -62,7 +84,7 @@ public partial class PowerPointHandler
             // are supplied. The dump emitter splits text into separate
             // paragraph/run adds, so the AddShape call carries no `text=` —
             // without this hint, replay can't tell the two flavors apart.
-            "shape" or "textbox" => AddShape(parentPath, index, properties ?? new(), type.ToLowerInvariant()),
+            "shape" or "textbox" => AddShape(parentPath, index, properties ?? new(), typeLow),
             "picture" or "image" or "img" => AddPicture(parentPath, index, properties),
             "ole" or "oleobject" or "object" or "embed" => AddOle(parentPath, index, properties ?? new()),
             "chart" => AddChart(parentPath, index, properties),

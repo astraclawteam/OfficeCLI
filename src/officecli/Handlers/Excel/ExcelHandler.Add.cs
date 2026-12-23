@@ -62,7 +62,7 @@ public partial class ExcelHandler
 
         switch (type.ToLowerInvariant())
         {
-            case "sheet":
+            case "sheet" or "worksheet":
                 return AddSheet(parentPath, type, position, properties);
 
             case "row":

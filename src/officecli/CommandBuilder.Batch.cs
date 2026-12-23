@@ -199,6 +199,11 @@ static partial class CommandBuilder
         var batchBestEffortOpt = new Option<bool>("--best-effort") { Description = "Apply the items that succeed even when others fail (pre-atomic legacy semantics). Default: any failure rolls back the whole batch" };
         var batchEventsOpt = new Option<bool>("--events-jsonl") { Description = "Emit structured Agent progress events as JSONL on stderr" };
         var batchTaskIdOpt = new Option<string?>("--task-id") { Description = "Stable task identifier used by Agent progress events" };
+        var batchCreateOpt = new Option<bool>("--create-if-missing") { Description = "Create a blank document in-process if target file does not exist" };
+        var batchLocaleOpt = new Option<string?>("--locale") { Description = "Locale for --create-if-missing (e.g. zh-CN)" };
+        var batchValidateOpt = new Option<bool>("--validate") { Description = "Include in-process OpenXML schema validation report after batch save (advisory)" };
+        var batchBaselineOpt = new Option<FileInfo?>("--baseline") { Description = "Preserved source file for --validate baseline multiset diff" };
+        var batchStatsOpt = new Option<bool>("--stats") { Description = "Include in-process document stats readback after batch save" };
         var batchCommand = new Command("batch", BatchHelpDescription);
         batchCommand.Add(batchFileArg);
         batchCommand.Add(batchInputOpt);
@@ -208,6 +213,11 @@ static partial class CommandBuilder
         batchCommand.Add(batchBestEffortOpt);
         batchCommand.Add(batchEventsOpt);
         batchCommand.Add(batchTaskIdOpt);
+        batchCommand.Add(batchCreateOpt);
+        batchCommand.Add(batchLocaleOpt);
+        batchCommand.Add(batchValidateOpt);
+        batchCommand.Add(batchBaselineOpt);
+        batchCommand.Add(batchStatsOpt);
         batchCommand.Add(jsonOption);
 
         batchCommand.SetAction(result =>
@@ -219,6 +229,18 @@ static partial class CommandBuilder
             var file = result.GetValue(batchFileArg)!;
             var inputFile = result.GetValue(batchInputOpt);
             var inlineCommands = result.GetValue(batchCommandsOpt);
+            var createIfMissing = result.GetValue(batchCreateOpt);
+            var locale = result.GetValue(batchLocaleOpt);
+            var includeValidate = result.GetValue(batchValidateOpt);
+            var baselineFile = result.GetValue(batchBaselineOpt);
+            var includeStats = result.GetValue(batchStatsOpt);
+            var createdBlank = false;
+            if (createIfMissing && !file.Exists)
+            {
+                OfficeCli.BlankDocCreator.Create(file.FullName, locale);
+                file.Refresh();
+                createdBlank = true;
+            }
             // Default: continue on error. --stop-on-error flips it to strict.
             // --force still acts as the docx-protection bypass (matches set
             // --force semantics) but no longer doubles as the continue-on-
@@ -406,6 +428,8 @@ static partial class CommandBuilder
                     using var sw = new System.IO.StringWriter();
                     PrintBatchResults(new List<BatchResult>(), json, 0, sw);
                     var inner = sw.ToString().TrimEnd('\n', '\r');
+                    if (includeValidate || includeStats)
+                        inner = MergePipelineReports(inner, file.FullName, includeValidate, baselineFile?.FullName, includeStats);
                     Console.WriteLine(OfficeCli.Core.OutputFormatter.WrapEnvelope(inner));
                 }
                 else
@@ -600,6 +624,8 @@ static partial class CommandBuilder
             try
             {
                 using var handler = DocumentHandlerFactory.Open(workPath, editable: true);
+                if (createdBlank && handler is OfficeCli.Handlers.ExcelHandler xlNew)
+                    xlNew.AutoCreateSheetsOnSet = true;
                 // Protection gate against the just-opened in-memory DOM (one check
                 // for the whole batch; no second file open).
                 if (!force && file.Extension.Equals(".docx", StringComparison.OrdinalIgnoreCase))
@@ -698,6 +724,8 @@ static partial class CommandBuilder
                 using var sw = new System.IO.StringWriter();
                 PrintBatchResults(batchResults, json, items.Count, sw, atomicRolledBack: rolledBack);
                 var inner = sw.ToString().TrimEnd('\n', '\r');
+                if (batchSuccess && (includeValidate || includeStats))
+                    inner = MergePipelineReports(inner, targetPath, includeValidate, baselineFile?.FullName, includeStats);
                 Console.WriteLine(OfficeCli.Core.OutputFormatter.WrapEnvelope(inner, batchWarnings, success: batchSuccess));
             }
             else
@@ -722,6 +750,26 @@ static partial class CommandBuilder
         });
 
         return batchCommand;
+    }
+
+    private static string MergePipelineReports(
+        string batchInnerJson, string filePath, bool includeValidate, string? baselinePath, bool includeStats)
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(batchInnerJson) as System.Text.Json.Nodes.JsonObject;
+        if (root == null) return batchInnerJson;
+        using var readHandler = DocumentHandlerFactory.Open(filePath, editable: false);
+        if (includeValidate)
+        {
+            var errors = readHandler.Validate();
+            if (!string.IsNullOrEmpty(baselinePath) && System.IO.File.Exists(baselinePath))
+                errors = FilterBaselineValidationErrors(errors, filePath, baselinePath);
+            root["validation"] = System.Text.Json.Nodes.JsonNode.Parse(FormatValidationErrors(errors));
+        }
+        if (includeStats)
+        {
+            root["stats"] = readHandler.ViewAsStatsJson();
+        }
+        return root.ToJsonString();
     }
 
     // UTF-8 BOM trim. File.ReadAllText handles this implicitly via

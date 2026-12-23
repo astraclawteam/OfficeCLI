@@ -98,9 +98,11 @@ public partial class WordHandler
         }
 
         // dataJson is the lossless form for business tables. It preserves
-        // delimiter-containing display text (for example "12,480") as one
-        // cell and rejects ragged rows before any OOXML is written.
+        // delimiter-containing display text (for example "12,480"), explicit
+        // cell colspan (w:gridSpan), and optional per-cell styling.
         string[][]? tableData = null;
+        OfficeCli.Core.JsonTableCell[][]? richTableData = null;
+        int richCols = 0;
         if (properties.TryGetValue("datajson", out var dataJsonStr)
             || properties.TryGetValue("dataJson", out dataJsonStr))
         {
@@ -109,24 +111,34 @@ public partial class WordHandler
             var json = OfficeCli.Core.FileSource.IsResolvable(dataJsonStr)
                 ? OfficeCli.Core.FileSource.ResolveText(dataJsonStr)
                 : dataJsonStr;
-            tableData = OfficeCli.Core.DelimitedText.ParseJsonGrid(json);
+            (richTableData, richCols) = OfficeCli.Core.DelimitedText.ParseRichJsonGrid(json, allowSingleCellBanner: true);
         }
         else if (properties.TryGetValue("data", out var dataStr))
         {
-            // Both forms are quote-aware: a cell wrapped in double quotes may
-            // contain the separator, so `"Doe, John",30` is two cells. A plain
-            // Split(',') made it three and shifted the rest of the row.
-            // CONSISTENCY(table-data-parse): mirrored in the pptx add-table path.
             if (OfficeCli.Core.FileSource.IsResolvable(dataStr))
                 tableData = OfficeCli.Core.DelimitedText.ParseGrid(
                     OfficeCli.Core.FileSource.ResolveText(dataStr), ',', '\n');
             else
                 tableData = OfficeCli.Core.DelimitedText.ParseGrid(dataStr, ',', ';');
-            OfficeCli.Core.DelimitedText.EnsureRectangular(tableData, "data");
+            OfficeCli.Core.DelimitedText.EnsureRectangular(tableData, "data", allowSingleCellBanner: true);
+        }
+        else if (properties.TryGetValue("rows", out var rowsJsonCandidate)
+            && rowsJsonCandidate.TrimStart().StartsWith('['))
+        {
+            (richTableData, richCols) = OfficeCli.Core.DelimitedText.ParseRichJsonGrid(rowsJsonCandidate, allowSingleCellBanner: true);
         }
 
         int rows, cols;
-        if (tableData != null)
+        if (richTableData != null)
+        {
+            rows = richTableData.Length;
+            cols = richCols;
+            if (properties.TryGetValue("rows", out var rWantStr)
+                && int.TryParse(rWantStr, out var rWant) && rWant > rows) rows = rWant;
+            if (properties.TryGetValue("cols", out var cWantStr)
+                && int.TryParse(cWantStr, out var cWant) && cWant > cols) cols = cWant;
+        }
+        else if (tableData != null)
         {
             // Empty `data=` (or a source that parses to zero rows) leaves the
             // grid empty; Max() over it threw InvalidOperationException instead
@@ -136,7 +148,7 @@ public partial class WordHandler
                     "Table 'data' is empty — provide at least one cell (e.g. data=\"a,b;c,d\"), "
                     + "or omit 'data' and pass rows=/cols= to create a blank table.");
             rows = tableData.Length;
-            cols = tableData[0].Length;
+            cols = tableData.Max(r => r.Length);
             // ParseGrid drops all-empty rows (blank-line skip, right for CSV
             // import). When the caller ALSO gave explicit rows=/cols=, honor them
             // as a floor so `data="H1,H2;,," rows=2` still makes a 2-row table
@@ -174,28 +186,68 @@ public partial class WordHandler
             }
         }
 
-        // Parse per-column widths: colWidths="3000,2000,5000"
+        long usablePageTwips = 9360L;
+        {
+            var sectPr = _doc.MainDocumentPart?.Document?.Body?
+                .Descendants<SectionProperties>().LastOrDefault();
+            var pgSz = sectPr?.GetFirstChild<PageSize>();
+            var pgMar = sectPr?.GetFirstChild<PageMargin>();
+            long pageW = pgSz?.Width?.Value ?? 12240u;
+            long mL = pgMar?.Left?.Value ?? 1440u;
+            long mR = pgMar?.Right?.Value ?? 1440u;
+            usablePageTwips = Math.Max(1, pageW - mL - mR);
+        }
+
+        // Parse per-column widths: colWidths="3000,2000,5000", "20%,30%,50%", or JSON array
         int[]? colWidthArr = null;
         if (properties.TryGetValue("colwidths", out var cwStr) || properties.TryGetValue("colWidths", out cwStr))
         {
-            var parts = cwStr.Split(',');
+            string[] parts;
+            var cwTrim = cwStr.Trim();
+            if (cwTrim.StartsWith('['))
+            {
+                try
+                {
+                    using var cwDoc = System.Text.Json.JsonDocument.Parse(cwTrim);
+                    if (cwDoc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array)
+                        throw new ArgumentException($"Invalid 'colwidths' JSON: '{cwStr}'.");
+                    parts = cwDoc.RootElement.EnumerateArray().Select(el => el.ValueKind switch
+                    {
+                        System.Text.Json.JsonValueKind.String => el.GetString() ?? "",
+                        System.Text.Json.JsonValueKind.Number => el.GetRawText(),
+                        _ => throw new ArgumentException($"Invalid 'colwidths' array element: '{el.GetRawText()}'.")
+                    }).ToArray();
+                }
+                catch (System.Text.Json.JsonException ex)
+                {
+                    throw new ArgumentException($"Invalid 'colwidths' JSON: {ex.Message}");
+                }
+            }
+            else
+            {
+                parts = cwStr.Split(',');
+            }
             colWidthArr = new int[parts.Length];
             for (int ci = 0; ci < parts.Length; ci++)
             {
                 var part = parts[ci].Trim();
-                // BUG-R2b: accept the unit-qualified forms Get now emits
-                // (dxa suffix) as well as cm/in/pt, so a colWidths value read
-                // from Get round-trips back through Add. ParseTwips handles all
-                // four units and bare twips; mirror the Set colWidths path.
                 uint parsedTwips;
-                try { parsedTwips = ParseTwips(part); }
-                catch (ArgumentException)
+                if (part.EndsWith('%'))
                 {
-                    throw new ArgumentException($"Invalid 'colwidths' value: '{part}'. Each column width must be a positive integer (in twips). Example: colwidths=3000,2000,5000");
+                    var pctVal = ParseHelpers.SafeParseDouble(part.TrimEnd('%'), "colwidths");
+                    if (pctVal <= 0)
+                        throw new ArgumentException($"Invalid 'colwidths' value: '{part}'. Percentage must be positive.");
+                    parsedTwips = (uint)Math.Max(1, Math.Round(usablePageTwips * (pctVal / 100.0)));
+                }
+                else
+                {
+                    try { parsedTwips = ParseTwips(part); }
+                    catch (ArgumentException)
+                    {
+                        throw new ArgumentException($"Invalid 'colwidths' value: '{part}'. Each column width must be a positive integer (in twips), length (cm/in/pt/dxa), or percentage (%). Example: colwidths=3000,2000,5000");
+                    }
                 }
                 colWidthArr[ci] = (int)parsedTwips;
-                // BUG-R1-01: reject negative or zero up front (Set already
-                // does this; Add did not). Invalid OOXML otherwise.
                 if (colWidthArr[ci] <= 0)
                     throw new ArgumentException($"Invalid 'colwidths' value: '{part}'. Each column width must be a positive integer (in twips). Example: colwidths=3000,2000,5000");
             }
@@ -236,15 +288,7 @@ public partial class WordHandler
         long defaultColTwips = 2400;
         if (colWidthArr == null)
         {
-            var sectPr = _doc.MainDocumentPart?.Document?.Body?
-                .Descendants<SectionProperties>().LastOrDefault();
-            var pgSz = sectPr?.GetFirstChild<PageSize>();
-            var pgMar = sectPr?.GetFirstChild<PageMargin>();
-            long pageW = pgSz?.Width?.Value ?? 12240u;
-            long mL = pgMar?.Left?.Value ?? 1440u;
-            long mR = pgMar?.Right?.Value ?? 1440u;
-            long usable = Math.Max(1, pageW - mL - mR);
-            defaultColTwips = Math.Max(1, usable / Math.Max(1, cols));
+            defaultColTwips = Math.Max(1, usablePageTwips / Math.Max(1, cols));
         }
 
         var tblGrid = new TableGrid();
@@ -716,29 +760,92 @@ public partial class WordHandler
         for (int r = 0; r < rows; r++)
         {
             var row = new TableRow();
-            for (int c = 0; c < cols; c++)
+            if (richTableData != null && r < richTableData.Length)
             {
-                var cellText = tableData != null && r < tableData.Length && c < tableData[r].Length
-                    ? tableData[r][c] : (properties.TryGetValue($"r{r + 1}c{c + 1}", out var rc) ? rc : "");
-                // CONSISTENCY(table-cell-defaults): do not stamp explicit
-                // spaceAfter=0 / lineSpacing=240 Auto on freshly-created cell
-                // paragraphs — let them inherit from style/docDefaults like
-                // regular body paragraphs. Otherwise dump→batch round-trip
-                // grows 67 extra `set spaceAfter=0pt lineSpacing=1x` commands
-                // per cell (BUG-R3-3).
+                foreach (var rcCell in richTableData[r])
+                {
+                    var cellPara = new Paragraph();
+                    AssignParaId(cellPara);
+                    if (!string.IsNullOrWhiteSpace(rcCell.Align))
+                    {
+                        var jc = rcCell.Align.Trim().ToLowerInvariant() switch
+                        {
+                            "center" => JustificationValues.Center,
+                            "right" => JustificationValues.Right,
+                            "both" or "justify" => JustificationValues.Both,
+                            _ => JustificationValues.Left,
+                        };
+                        cellPara.AppendChild(new ParagraphProperties(new Justification { Val = jc }));
+                    }
+                    if (!string.IsNullOrEmpty(rcCell.Text))
+                    {
+                        var run = new Run();
+                        var rPr = new RunProperties();
+                        bool hasRPr = false;
+                        if (rcCell.Bold == true) { rPr.AppendChild(new Bold()); hasRPr = true; }
+                        if (rcCell.Italic == true) { rPr.AppendChild(new Italic()); hasRPr = true; }
+                        if (!string.IsNullOrWhiteSpace(rcCell.Color))
+                        {
+                            var hex = rcCell.Color.Trim().TrimStart('#');
+                            if (hex.Length == 6) { rPr.AppendChild(new Color { Val = hex.ToUpperInvariant() }); hasRPr = true; }
+                        }
+                        if (!string.IsNullOrWhiteSpace(rcCell.Size))
+                        {
+                            var szRaw = rcCell.Size.Trim().EndsWith("pt", StringComparison.OrdinalIgnoreCase)
+                                ? rcCell.Size.Trim()[..^2] : rcCell.Size.Trim();
+                            if (double.TryParse(szRaw, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var pt) && pt > 0)
+                            {
+                                var halfPts = ((int)Math.Round(pt * 2)).ToString();
+                                rPr.AppendChild(new FontSize { Val = halfPts });
+                                rPr.AppendChild(new FontSizeComplexScript { Val = halfPts });
+                                hasRPr = true;
+                            }
+                        }
+                        if (hasRPr) run.AppendChild(rPr);
+                        run.AppendChild(new Text(rcCell.Text) { Space = SpaceProcessingModeValues.Preserve });
+                        cellPara.AppendChild(run);
+                    }
+                    var tcPr = new TableCellProperties();
+                    bool hasTcPr = false;
+                    if (rcCell.ColSpan > 1) { tcPr.AppendChild(new GridSpan { Val = rcCell.ColSpan }); hasTcPr = true; }
+                    if (!string.IsNullOrWhiteSpace(rcCell.Fill))
+                    {
+                        var fillHex = rcCell.Fill.Trim().TrimStart('#');
+                        if (fillHex.Length == 6)
+                        {
+                            tcPr.AppendChild(new Shading { Val = ShadingPatternValues.Clear, Color = "auto", Fill = fillHex.ToUpperInvariant() });
+                            hasTcPr = true;
+                        }
+                    }
+                    var cell = hasTcPr ? new TableCell(tcPr, cellPara) : new TableCell(cellPara);
+                    row.AppendChild(cell);
+                }
+            }
+            else if (tableData != null && r < tableData.Length && cols > 1 && tableData[r].Length == 1)
+            {
+                var bannerText = tableData[r][0];
                 var cellPara = new Paragraph();
                 AssignParaId(cellPara);
-                if (!string.IsNullOrEmpty(cellText))
-                    cellPara.AppendChild(new Run(new Text(cellText) { Space = SpaceProcessingModeValues.Preserve }));
-                var cell = new TableCell(cellPara);
-                // BUG-R6-06 / BUG-R6-01: do NOT stamp an explicit
-                // <w:tcW> on every cell when the user supplied colWidths
-                // — w:tblGrid/w:gridCol already encodes the column
-                // widths, and per-cell tcW makes dump→batch→dump
-                // non-idempotent (each round-trip emits N×M extra
-                // `set width=…` commands). Cells without a tcW inherit
-                // the column width from tblGrid as the schema intends.
+                if (!string.IsNullOrEmpty(bannerText))
+                    cellPara.AppendChild(new Run(new Text(bannerText) { Space = SpaceProcessingModeValues.Preserve }));
+                var cell = new TableCell(
+                    new TableCellProperties(new GridSpan { Val = cols }),
+                    cellPara);
                 row.AppendChild(cell);
+            }
+            else
+            {
+                for (int c = 0; c < cols; c++)
+                {
+                    var cellText = tableData != null && r < tableData.Length && c < tableData[r].Length
+                        ? tableData[r][c] : (properties.TryGetValue($"r{r + 1}c{c + 1}", out var rc) ? rc : "");
+                    var cellPara = new Paragraph();
+                    AssignParaId(cellPara);
+                    if (!string.IsNullOrEmpty(cellText))
+                        cellPara.AppendChild(new Run(new Text(cellText) { Space = SpaceProcessingModeValues.Preserve }));
+                    var cell = new TableCell(cellPara);
+                    row.AppendChild(cell);
+                }
             }
             table.AppendChild(row);
         }

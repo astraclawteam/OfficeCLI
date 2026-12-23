@@ -943,6 +943,62 @@ static partial class CommandBuilder
                 throw new CliException($"prop '{pk}' contains a NUL byte (\\u0000), which is invalid in OOXML.")
                     { Code = "invalid_input" };
         }
+        // Flatten nested JSON-object props (e.g. spacing={"before":"2400","after":"400"},
+        // font={"name":"SimSun","size":12}, indent={"firstLine":"480"}, border={"all":"thin"}).
+        if (props.Count > 0)
+        {
+            var nestedKeys = props.Where(kv =>
+                kv.Value.Length > 1 && kv.Value.TrimStart().StartsWith('{')
+                && kv.Key.ToLowerInvariant() is "spacing" or "font" or "indent" or "border" or "padding" or "alignment" or "align" or "fill"
+            ).ToList();
+            if (nestedKeys.Count > 0)
+            {
+                props = new Dictionary<string, string>(props, StringComparer.OrdinalIgnoreCase);
+                foreach (var (nk, nv) in nestedKeys)
+                {
+                    try
+                    {
+                        using var doc = System.Text.Json.JsonDocument.Parse(nv);
+                        if (doc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                        props.Remove(nk);
+                        var nkl = nk.ToLowerInvariant();
+                        foreach (var sub in doc.RootElement.EnumerateObject())
+                        {
+                            var sv = sub.Value.ValueKind switch
+                            {
+                                System.Text.Json.JsonValueKind.String => sub.Value.GetString() ?? "",
+                                System.Text.Json.JsonValueKind.Number => sub.Value.GetRawText(),
+                                System.Text.Json.JsonValueKind.True => "true",
+                                System.Text.Json.JsonValueKind.False => "false",
+                                _ => null,
+                            };
+                            if (sv == null) continue;
+                            var skl = sub.Name.ToLowerInvariant();
+                            if (nkl == "spacing")
+                            {
+                                var mapped = skl switch
+                                {
+                                    "before" or "spacebefore" => "spaceBefore",
+                                    "after" or "spaceafter" => "spaceAfter",
+                                    "line" or "linespacing" => "lineSpacing",
+                                    _ => $"{nk}.{sub.Name}",
+                                };
+                                props[mapped] = sv;
+                            }
+                            else if (nkl == "font" && skl is "bold" or "italic" or "underline" or "color" or "size")
+                            {
+                                props[skl == "size" ? "fontSize" : skl] = sv;
+                            }
+                            else
+                            {
+                                props[$"{nk}.{sub.Name}"] = sv;
+                            }
+                        }
+                    }
+                    catch { /* keep raw string if not valid JSON object */ }
+                }
+            }
+        }
 
         switch (item.Command.ToLowerInvariant())
         {
@@ -994,15 +1050,25 @@ static partial class CommandBuilder
             }
             case "set":
             {
-                if (string.IsNullOrEmpty(item.Path))
+                var path = !string.IsNullOrEmpty(item.Path)
+                    ? item.Path
+                    : (!string.IsNullOrEmpty(item.From) ? item.From : item.Parent);
+                if (string.IsNullOrEmpty(path))
                     throw new ArgumentException("'set' command requires 'path' field. Example: {\"command\": \"set\", \"path\": \"/slide[1]\", \"props\": {\"bold\": \"true\"}}");
+                // Wide-in top-level `text` on batch `set`: merge into props.value (xlsx) or props.text (docx/pptx).
+                if (item.Text != null && !props.ContainsKey("text") && !props.ContainsKey("value"))
+                {
+                    if (handler is OfficeCli.Handlers.ExcelHandler)
+                        props["value"] = item.Text;
+                    else
+                        props["text"] = item.Text;
+                }
                 // Match standalone `set` rejection of empty/missing props — a
                 // batch step with no props is a no-op that previously reported
                 // success, hiding caller mistakes (forgotten props field,
                 // misspelled key promoted to root, etc.).
                 if (props.Count == 0)
                     throw new ArgumentException("'set' command requires 'props' field with at least one key=value. Got empty/missing props.");
-                var path = item.Path;
                 OfficeCli.Core.MutationSelectorGuard.EnsureScoped(path, "set");
                 // Shared core: apply + prop-autocorrect + categorise. Identical
                 // across CLI / batch / MCP / resident; only the output below is
@@ -1066,10 +1132,62 @@ static partial class CommandBuilder
             }
             case "add":
             {
+                // Wide-in top-level `text` on batch `add`: merge into props.value (xlsx) or props.text (docx/pptx).
+                if (item.Text != null && !props.ContainsKey("text") && !props.ContainsKey("value"))
+                {
+                    if (handler is OfficeCli.Handlers.ExcelHandler)
+                        props["value"] = item.Text;
+                    else
+                        props["text"] = item.Text;
+                }
                 var parentPath = item.Parent ?? item.Path;
                 if (string.IsNullOrEmpty(parentPath))
+                {
+                    if (handler is OfficeCli.Handlers.WordHandler)
+                        parentPath = "/body";
+                    else if (handler is OfficeCli.Handlers.ExcelHandler)
+                        parentPath = "/";
+                    else if (handler is OfficeCli.Handlers.PowerPointHandler && string.Equals(item.Type, "slide", StringComparison.OrdinalIgnoreCase))
+                        parentPath = "/";
+                }
+                if (string.IsNullOrEmpty(parentPath))
                     throw new ArgumentException("'add' command requires 'parent' field. Example: {\"command\": \"add\", \"parent\": \"/slide[1]\", \"type\": \"shape\", \"props\": {\"text\": \"Hello\"}}");
-                if (string.IsNullOrEmpty(item.Type) && string.IsNullOrEmpty(item.From))
+                var effectiveType = item.Type;
+                if (string.IsNullOrEmpty(effectiveType) && string.IsNullOrEmpty(item.From))
+                {
+                    if (handler is OfficeCli.Handlers.ExcelHandler && parentPath != "/" && props.Count > 0)
+                    {
+                        var lastSeg = parentPath.TrimStart('/').Split('/').LastOrDefault() ?? "";
+                        if (System.Text.RegularExpressions.Regex.IsMatch(lastSeg, @"^[A-Za-z]{1,3}\d+(?::[A-Za-z]{1,3}\d+)?$"))
+                        {
+                            var (appliedAddSet, unsupportedAddSet, _) = ApplySetWithCorrection(handler, parentPath, props);
+                            if (appliedAddSet.Count == 0 && unsupportedAddSet.Count > 0)
+                                throw new CliException(FormatUnsupported(unsupportedAddSet, "excel")) { Code = "unsupported_property" };
+                            return $"Updated {parentPath}";
+                        }
+                    }
+                    if (handler is OfficeCli.Handlers.ExcelHandler && parentPath != "/" && !parentPath.TrimStart('/').Contains('/')
+                        && !props.ContainsKey("value") && !props.ContainsKey("formula"))
+                    {
+                        var sheetToCreate = parentPath.TrimStart('/');
+                        if (!string.IsNullOrWhiteSpace(sheetToCreate))
+                        {
+                            if (!props.ContainsKey("name")) props["name"] = sheetToCreate;
+                            parentPath = "/";
+                            effectiveType = "sheet";
+                        }
+                    }
+                    else if (handler is OfficeCli.Handlers.WordHandler && (props.ContainsKey("text") || item.Text != null)
+                        && (parentPath is "/" or "/body"
+                            || (string.IsNullOrEmpty(item.Parent) && !parentPath.StartsWith("/body/", StringComparison.OrdinalIgnoreCase))))
+                    {
+                        parentPath = "/body";
+                        effectiveType = "paragraph";
+                    }
+                    else if (handler is OfficeCli.Handlers.ExcelHandler && parentPath == "/" && props.ContainsKey("name"))
+                        effectiveType = "sheet";
+                }
+                if (string.IsNullOrEmpty(effectiveType) && string.IsNullOrEmpty(item.From))
                     throw new ArgumentException("'add' command requires 'type' or 'from' field. Example: {\"command\": \"add\", \"parent\": \"/\", \"type\": \"slide\"}");
                 InsertPosition? pos = null;
                 if (item.Index.HasValue) pos = InsertPosition.AtIndex(item.Index.Value);
@@ -1083,7 +1201,7 @@ static partial class CommandBuilder
                 }
                 else
                 {
-                    var type = item.Type ?? "";
+                    var type = effectiveType ?? "";
                     // Wrap props in a tracking dict (matches CLI/resident add): a
                     // key the handler reads is consumed, so UnusedKeys after Add
                     // is the generic unsupported-prop set across ALL handlers.
@@ -1181,7 +1299,15 @@ static partial class CommandBuilder
             }
             case "move":
             {
-                var path = item.Path ?? "/";
+                var path = !string.IsNullOrEmpty(item.Path) ? item.Path : (item.From ?? "/");
+                if (string.Equals(item.Mode, "rename", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(item.Text))
+                {
+                    var renameProps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["name"] = item.Text };
+                    var (appliedRename, unsupportedRename, _) = ApplySetWithCorrection(handler, path, renameProps);
+                    if (appliedRename.Count == 0 && unsupportedRename.Count > 0)
+                        throw new CliException(FormatUnsupported(unsupportedRename, null)) { Code = "unsupported_property" };
+                    return $"Renamed {path} to {item.Text}";
+                }
                 InsertPosition? movePos = null;
                 if (item.Index.HasValue) movePos = InsertPosition.AtIndex(item.Index.Value);
                 else if (!string.IsNullOrEmpty(item.After)) movePos = InsertPosition.AfterElement(item.After);

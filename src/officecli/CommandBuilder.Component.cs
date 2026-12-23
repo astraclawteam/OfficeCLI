@@ -64,7 +64,7 @@ static partial class CommandBuilder
                 new ProfessionalComponentReadResponse(true, items.Count, items),
                 ProfessionalComponentJsonContext.Default.ProfessionalComponentReadResponse));
             else foreach (var item in items) Console.WriteLine($"{item.InstanceId}\t{item.ComponentId}\t{item.NativeObjectPath}");
-            return items.Count > 0 ? 0 : 2;
+            return 0;
         }, result.GetValue(jsonOption)));
         root.Add(read);
         return root;

@@ -59,6 +59,11 @@ public partial class PowerPointHandler
                     }
                     OfficeCli.Core.DelimitedText.EnsureRectangular(tableData, "data");
                 }
+                else if (properties.TryGetValue("rows", out var rowsJsonCandidate)
+                    && rowsJsonCandidate.TrimStart().StartsWith('['))
+                {
+                    tableData = OfficeCli.Core.DelimitedText.ParseJsonGrid(rowsJsonCandidate);
+                }
 
                 int rows, cols;
                 if (tableData != null)
